@@ -1,0 +1,437 @@
+blueprint:
+  name: Temperature Controlled Outlets
+  description: >
+    Controls one or more outlets based on outdoor temperature.
+
+    Features:
+    - Hourly temperature evaluation
+    - Home Assistant startup evaluation
+    - Sensor availability recovery
+    - Configurable temperature thresholds
+    - Configurable heating durations
+    - Automatic timer-based outlet shutdown
+    - Continuous heating at extremely low temperatures
+    - Heating mode helper updates
+
+    Temperature sensor must report Celsius.
+
+    Thresholds must be configured in descending order.
+
+  domain: automation
+
+  input:
+
+    temperature_sensor:
+      name: Temperature Sensor
+      description: Outdoor temperature sensor in Celsius
+      selector:
+        entity:
+          domain: sensor
+          device_class: temperature
+
+    outlets:
+      name: Controlled Outlets
+      description: Select one or more switch entities
+      selector:
+        entity:
+          domain: switch
+          multiple: true
+
+    outlet_timer:
+      name: Outlet Timer
+      description: Timer helper controlling outlet duration
+      selector:
+        entity:
+          domain: timer
+
+    heating_mode:
+      name: Heating Mode Helper
+      description: >
+        Dropdown helper tracking the current heating mode.
+        Must contain Off, Short Heating, Medium Heating,
+        Extended Heating, and Continuous Heating.
+      selector:
+        entity:
+          domain: input_select
+
+    threshold_1:
+      name: Heating Threshold
+      description: Above this temperature, outlets stay off
+      default: -10
+      selector:
+        number:
+          min: -60
+          max: 20
+          step: 1
+          unit_of_measurement: "°C"
+          mode: box
+
+    threshold_2:
+      name: Medium Heating Threshold
+      description: Temperature for medium heating duration
+      default: -20
+      selector:
+        number:
+          min: -60
+          max: 20
+          step: 1
+          unit_of_measurement: "°C"
+          mode: box
+
+    threshold_3:
+      name: Extended Heating Threshold
+      description: Temperature for extended heating duration
+      default: -30
+      selector:
+        number:
+          min: -60
+          max: 20
+          step: 1
+          unit_of_measurement: "°C"
+          mode: box
+
+    threshold_4:
+      name: Continuous Heating Threshold
+      description: At or below this temperature, outlets stay on
+      default: -40
+      selector:
+        number:
+          min: -60
+          max: 20
+          step: 1
+          unit_of_measurement: "°C"
+          mode: box
+
+    duration_1:
+      name: Short Heating Duration
+      description: Heating duration in minutes
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 60
+          step: 1
+          unit_of_measurement: min
+          mode: box
+
+    duration_2:
+      name: Medium Heating Duration
+      description: Heating duration in minutes
+      default: 25
+      selector:
+        number:
+          min: 1
+          max: 60
+          step: 1
+          unit_of_measurement: min
+          mode: box
+
+    duration_3:
+      name: Extended Heating Duration
+      description: Heating duration in minutes
+      default: 40
+      selector:
+        number:
+          min: 1
+          max: 60
+          step: 1
+          unit_of_measurement: min
+          mode: box
+
+
+triggers:
+
+  # Hourly temperature evaluation
+  - trigger: time_pattern
+    minutes: "0"
+    id: temperature_check
+
+  # Home Assistant startup
+  - trigger: homeassistant
+    event: start
+    id: startup
+
+  # Temperature sensor state changes
+  - trigger: state
+    entity_id: !input temperature_sensor
+    id: sensor_state_change
+
+  # Timer completion
+  - trigger: event
+    event_type: timer.finished
+    id: timer_finished
+
+
+variables:
+
+  temperature_sensor: !input temperature_sensor
+  outlet_timer: !input outlet_timer
+
+  threshold_1: !input threshold_1
+  threshold_2: !input threshold_2
+  threshold_3: !input threshold_3
+  threshold_4: !input threshold_4
+
+  duration_1: !input duration_1
+  duration_2: !input duration_2
+  duration_3: !input duration_3
+
+  temperature: >
+    {{ states(temperature_sensor) | float(999) }}
+
+  thresholds_valid: >
+    {{
+      (threshold_1 | float) > (threshold_2 | float)
+      and
+      (threshold_2 | float) > (threshold_3 | float)
+      and
+      (threshold_3 | float) > (threshold_4 | float)
+    }}
+
+
+actions:
+
+  - choose:
+
+      # ========================================
+      # TIMER FINISHED
+      # ========================================
+
+      - conditions:
+          - condition: trigger
+            id: timer_finished
+
+          - condition: template
+            value_template: >
+              {{
+                trigger.event.data.get('entity_id') == outlet_timer
+              }}
+
+        sequence:
+
+          - action: homeassistant.turn_off
+            target:
+              entity_id: !input outlets
+
+          - action: input_select.select_option
+            target:
+              entity_id: !input heating_mode
+            data:
+              option: "Off"
+
+
+      # ========================================
+      # TEMPERATURE EVALUATION
+      # ========================================
+
+      - conditions:
+
+          - condition: or
+            conditions:
+
+              # Hourly or startup
+              - condition: trigger
+                id:
+                  - temperature_check
+                  - startup
+
+              # Sensor recovered from unavailable/unknown
+              - condition: and
+                conditions:
+
+                  - condition: trigger
+                    id: sensor_state_change
+
+                  - condition: template
+                    value_template: >
+                      {{
+                        trigger.from_state is not none
+                        and
+                        trigger.to_state is not none
+                        and
+                        trigger.from_state.state
+                          in ['unavailable', 'unknown']
+                        and
+                        is_number(trigger.to_state.state)
+                      }}
+
+        sequence:
+
+          # Validate temperature reading
+          - condition: template
+            value_template: >
+              {{ is_number(states(temperature_sensor)) }}
+
+          # Validate threshold ordering
+          - condition: template
+            value_template: >
+              {{ thresholds_valid | bool }}
+
+          - choose:
+
+              # ==================================
+              # ABOVE THRESHOLD 1
+              # OUTLETS OFF
+              # ==================================
+
+              - conditions:
+                  - condition: template
+                    value_template: >
+                      {{ temperature > (threshold_1 | float) }}
+
+                sequence:
+
+                  - action: timer.cancel
+                    target:
+                      entity_id: !input outlet_timer
+
+                  - action: homeassistant.turn_off
+                    target:
+                      entity_id: !input outlets
+
+                  - action: input_select.select_option
+                    target:
+                      entity_id: !input heating_mode
+                    data:
+                      option: "Off"
+
+
+              # ==================================
+              # SHORT HEATING
+              # ==================================
+
+              - conditions:
+                  - condition: template
+                    value_template: >
+                      {{
+                        temperature <= (threshold_1 | float)
+                        and
+                        temperature > (threshold_2 | float)
+                      }}
+
+                sequence:
+
+                  - action: homeassistant.turn_on
+                    target:
+                      entity_id: !input outlets
+
+                  - action: timer.start
+                    target:
+                      entity_id: !input outlet_timer
+                    data:
+                      duration: >
+                        {% set minutes = duration_1 | int %}
+                        {{ '%02d:%02d:00' | format(
+                            minutes // 60,
+                            minutes % 60
+                        ) }}
+
+                  - action: input_select.select_option
+                    target:
+                      entity_id: !input heating_mode
+                    data:
+                      option: "Short Heating"
+
+
+              # ==================================
+              # MEDIUM HEATING
+              # ==================================
+
+              - conditions:
+                  - condition: template
+                    value_template: >
+                      {{
+                        temperature <= (threshold_2 | float)
+                        and
+                        temperature > (threshold_3 | float)
+                      }}
+
+                sequence:
+
+                  - action: homeassistant.turn_on
+                    target:
+                      entity_id: !input outlets
+
+                  - action: timer.start
+                    target:
+                      entity_id: !input outlet_timer
+                    data:
+                      duration: >
+                        {% set minutes = duration_2 | int %}
+                        {{ '%02d:%02d:00' | format(
+                            minutes // 60,
+                            minutes % 60
+                        ) }}
+
+                  - action: input_select.select_option
+                    target:
+                      entity_id: !input heating_mode
+                    data:
+                      option: "Medium Heating"
+
+
+              # ==================================
+              # EXTENDED HEATING
+              # ==================================
+
+              - conditions:
+                  - condition: template
+                    value_template: >
+                      {{
+                        temperature <= (threshold_3 | float)
+                        and
+                        temperature > (threshold_4 | float)
+                      }}
+
+                sequence:
+
+                  - action: homeassistant.turn_on
+                    target:
+                      entity_id: !input outlets
+
+                  - action: timer.start
+                    target:
+                      entity_id: !input outlet_timer
+                    data:
+                      duration: >
+                        {% set minutes = duration_3 | int %}
+                        {{ '%02d:%02d:00' | format(
+                            minutes // 60,
+                            minutes % 60
+                        ) }}
+
+                  - action: input_select.select_option
+                    target:
+                      entity_id: !input heating_mode
+                    data:
+                      option: "Extended Heating"
+
+
+              # ==================================
+              # CONTINUOUS HEATING
+              # ==================================
+
+              - conditions:
+                  - condition: template
+                    value_template: >
+                      {{ temperature <= (threshold_4 | float) }}
+
+                sequence:
+
+                  - action: timer.cancel
+                    target:
+                      entity_id: !input outlet_timer
+
+                  - action: homeassistant.turn_on
+                    target:
+                      entity_id: !input outlets
+
+                  - action: input_select.select_option
+                    target:
+                      entity_id: !input heating_mode
+                    data:
+                      option: "Continuous Heating"
+
+
+mode: queued
+max: 5
