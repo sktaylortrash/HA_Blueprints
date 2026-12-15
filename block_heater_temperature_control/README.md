@@ -183,15 +183,3 @@ Allow a timed cycle to finish normally. The outlet should turn off and the Dropd
 - **Multiple outlets:** All configured outlets receive the same commands and share the selected timer.
 - **Timer restart:** An hourly evaluation during an active timed cycle restarts the timer with the full selected duration.
 
-## Sharing and contributions
-
-To publish:
-
-1. Create a public GitHub repository, for example `home-assistant-block-heater`.
-2. Add this `README.md`, the blueprint YAML, and the standalone card YAML using the layout above.
-3. Validate the blueprint and card in a Home Assistant instance before tagging a release.
-4. Include screenshots of the mobile dashboard and a sample automation trace if available.
-5. Add a license file (for example, MIT) **only if you choose to license the project under those terms**.
-6. Share the repository link with installation instructions. Users can copy the blueprint YAML directly, or use Home Assistant's blueprint import interface with a supported public blueprint URL.
-
-Contributions and issue reports should include the Home Assistant version, relevant automation trace, redacted configuration, and the expected versus observed behavior. Never publish tokens, credentials, private URLs, or other secrets.
