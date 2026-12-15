@@ -104,6 +104,8 @@ Each independent blueprint instance should have its **own timer and mode helper*
 
 ### 5. Add the standalone dashboard card
 
+![Block Heater Card](block_heater.png "block heater card example")
+
 1. Open the dashboard you want to use.
 2. Choose **Edit dashboard → Add card → Manual**.
 3. Paste the contents of `dashboard/block_heater_card.yaml`.
