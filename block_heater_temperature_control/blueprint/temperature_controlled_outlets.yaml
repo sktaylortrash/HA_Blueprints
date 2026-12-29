@@ -2,9 +2,10 @@ blueprint:
   name: Temperature Controlled Outlets (Celsius/Fahrenheit)
   description: >
     Hourly block-heater control with startup and sensor-recovery checks,
-    configurable Celsius thresholds, automatic Fahrenheit sensor conversion,
+    selectable Celsius/Fahrenheit thresholds, automatic sensor-unit conversion,
     timer shutoff and a heating-mode dropdown helper.
   domain: automation
+  source_url: https://github.com/sktaylortrash/HA_Blueprints/blob/main/block_heater_temperature_control/blueprint/temperature_controlled_outlets.yaml
   input:
     temperature_sensor:
       name: Outdoor temperature sensor
@@ -29,6 +30,17 @@ blueprint:
       selector:
         entity:
           domain: input_select
+    threshold_unit:
+      name: Threshold unit
+      description: Choose which threshold inputs are used. Celsius is the default.
+      default: C
+      selector:
+        select:
+          options:
+            - label: Celsius (°C)
+              value: C
+            - label: Fahrenheit (°F)
+              value: F
     threshold_1:
       name: Heating threshold (Celsius)
       default: -10
@@ -68,6 +80,46 @@ blueprint:
           max: 20
           step: 1
           unit_of_measurement: '°C'
+          mode: box
+    threshold_f_1:
+      name: Heating threshold (Fahrenheit)
+      default: 14
+      selector:
+        number:
+          min: -76
+          max: 68
+          step: 1
+          unit_of_measurement: '°F'
+          mode: box
+    threshold_f_2:
+      name: Medium threshold (Fahrenheit)
+      default: -4
+      selector:
+        number:
+          min: -76
+          max: 68
+          step: 1
+          unit_of_measurement: '°F'
+          mode: box
+    threshold_f_3:
+      name: Extended threshold (Fahrenheit)
+      default: -22
+      selector:
+        number:
+          min: -76
+          max: 68
+          step: 1
+          unit_of_measurement: '°F'
+          mode: box
+    threshold_f_4:
+      name: Continuous threshold (Fahrenheit)
+      default: -40
+      selector:
+        number:
+          min: -76
+          max: 68
+          step: 1
+          unit_of_measurement: '°F'
           mode: box
     duration_1:
       name: Short heating (minutes)
@@ -112,6 +164,11 @@ triggers:
 variables:
   temperature_sensor: !input temperature_sensor
   outlet_timer: !input outlet_timer
+  threshold_unit: !input threshold_unit
+  threshold_f_1: !input threshold_f_1
+  threshold_f_2: !input threshold_f_2
+  threshold_f_3: !input threshold_f_3
+  threshold_f_4: !input threshold_f_4
   threshold_1: !input threshold_1
   threshold_2: !input threshold_2
   threshold_3: !input threshold_3
@@ -126,10 +183,15 @@ variables:
       {% set n = value | float %}
       {{ (n - 32) * 5 / 9 if sensor_unit == '°F' else n }}
     {% else %}{{ none }}{% endif %}
+  effective_threshold_1: "{{ ((threshold_f_1 | float) - 32) * 5 / 9 if threshold_unit == 'F' else (threshold_1 | float) }}"
+  effective_threshold_2: "{{ ((threshold_f_2 | float) - 32) * 5 / 9 if threshold_unit == 'F' else (threshold_2 | float) }}"
+  effective_threshold_3: "{{ ((threshold_f_3 | float) - 32) * 5 / 9 if threshold_unit == 'F' else (threshold_3 | float) }}"
+  effective_threshold_4: "{{ ((threshold_f_4 | float) - 32) * 5 / 9 if threshold_unit == 'F' else (threshold_4 | float) }}"
   thresholds_valid: >-
-    {{ (threshold_1 | float) > (threshold_2 | float)
-       and (threshold_2 | float) > (threshold_3 | float)
-       and (threshold_3 | float) > (threshold_4 | float) }}
+    {{ (effective_threshold_1 | float) > (effective_threshold_2 | float)
+       and (effective_threshold_2 | float) > (effective_threshold_3 | float)
+       and (effective_threshold_3 | float) > (effective_threshold_4 | float) }}
+
 actions:
   - choose:
       - conditions:
@@ -167,7 +229,7 @@ actions:
           - choose:
               - conditions:
                   - condition: template
-                    value_template: "{{ (temperature_c | float) > (threshold_1 | float) }}"
+                    value_template: "{{ (temperature_c | float) > (effective_threshold_1 | float) }}"
                 sequence:
                   - action: timer.cancel
                     target:
@@ -182,7 +244,7 @@ actions:
                       option: 'Off'
               - conditions:
                   - condition: template
-                    value_template: "{{ (temperature_c | float) <= (threshold_1 | float) and (temperature_c | float) > (threshold_2 | float) }}"
+                    value_template: "{{ (temperature_c | float) <= (effective_threshold_1 | float) and (temperature_c | float) > (effective_threshold_2 | float) }}"
                 sequence:
                   - action: homeassistant.turn_on
                     target:
@@ -199,7 +261,7 @@ actions:
                       option: 'Short Heating'
               - conditions:
                   - condition: template
-                    value_template: "{{ (temperature_c | float) <= (threshold_2 | float) and (temperature_c | float) > (threshold_3 | float) }}"
+                    value_template: "{{ (temperature_c | float) <= (effective_threshold_2 | float) and (temperature_c | float) > (effective_threshold_3 | float) }}"
                 sequence:
                   - action: homeassistant.turn_on
                     target:
@@ -216,7 +278,7 @@ actions:
                       option: 'Medium Heating'
               - conditions:
                   - condition: template
-                    value_template: "{{ (temperature_c | float) <= (threshold_3 | float) and (temperature_c | float) > (threshold_4 | float) }}"
+                    value_template: "{{ (temperature_c | float) <= (effective_threshold_3 | float) and (temperature_c | float) > (effective_threshold_4 | float) }}"
                 sequence:
                   - action: homeassistant.turn_on
                     target:
@@ -233,7 +295,7 @@ actions:
                       option: 'Extended Heating'
               - conditions:
                   - condition: template
-                    value_template: "{{ (temperature_c | float) <= (threshold_4 | float) }}"
+                    value_template: "{{ (temperature_c | float) <= (effective_threshold_4 | float) }}"
                 sequence:
                   - action: timer.cancel
                     target:
