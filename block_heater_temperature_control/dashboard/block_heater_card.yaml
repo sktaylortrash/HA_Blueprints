@@ -1,43 +1,25 @@
-# Standalone compact Home Assistant dashboard card.
-# Replace the four generic entity IDs below with your own entities.
+# Compact standalone Home Assistant dashboard card.
+# Replace all occurrences of the four generic entity IDs with your own.
 type: vertical-stack
 cards:
   - type: markdown
     content: >-
-      {% set temp = states('sensor.outdoor_temperature') %}
-      {% set unit = state_attr('sensor.outdoor_temperature', 'unit_of_measurement') %}
-      {% set outlet = states('switch.block_heater_outlet') %}
-      {% set timer = states('timer.block_heater') %}
-      {% set mode = states('input_select.block_heater_mode') %}
-      {% set finish = state_attr('timer.block_heater', 'finishes_at') %}
-
-      **🚗 Block Heater**
-
-      🌡️ **{{ temp ~ ' ' ~ unit if is_number(temp) and unit in ['°C', '°F'] else (temp ~ ' (unit unknown)' if is_number(temp) else 'Unavailable') }}** ·
-      {% if outlet == 'on' %}🟢 **ON**
-      {% elif outlet == 'off' %}⚫ **OFF**
-      {% else %}⚠️ **Outlet unavailable**
-      {% endif %}
-
-      {% if mode == 'Short Heating' %}🔵 Short Heating
-      {% elif mode == 'Medium Heating' %}🟠 Medium Heating
-      {% elif mode == 'Extended Heating' %}🔴 Extended Heating
-      {% elif mode == 'Continuous Heating' %}🔥 Continuous Heating
-      {% elif mode == 'Off' %}💤 Heating Off
-      {% else %}⚠️ Mode Unknown
-      {% endif %}
-
-      {% if timer == 'active' and finish %}
-      ⏱️ Until **{{ as_local(as_datetime(finish)).strftime('%I:%M %p') }}**
-      {% elif timer == 'active' %}
-      ⏱️ Timer Running
-      {% elif timer == 'paused' %}
-      ⏸️ Timer Paused
-      {% elif timer == 'idle' %}
-      ⏱️ Timer Idle
-      {% else %}
-      ⚠️ Timer Unavailable
-      {% endif %}
+      {%- set sensor = 'sensor.outdoor_temperature' -%}
+      {%- set timer_entity = 'timer.block_heater' -%}
+      {%- set temp = states(sensor) -%}
+      {%- set unit = state_attr(sensor, 'unit_of_measurement') -%}
+      {%- set outlet = states('switch.block_heater_outlet') -%}
+      {%- set timer = states(timer_entity) -%}
+      {%- set mode = states('input_select.block_heater_mode') -%}
+      {%- set finish = state_attr(timer_entity, 'finishes_at') -%}
+      {%- set temperature_text = (temp ~ unit) if is_number(temp) and unit in ['°C', '°F'] else ('Unavailable' if not is_number(temp) else temp ~ ' (unit unknown)') -%}
+      {%- set outlet_text = '🟢 ON' if outlet == 'on' else ('⚫ OFF' if outlet == 'off' else '⚠️ Unavailable') -%}
+      {%- set mode_text = {'Off': '💤 Heating Off', 'Short Heating': '🔵 Short Heating', 'Medium Heating': '🟠 Medium Heating', 'Extended Heating': '🔴 Extended Heating', 'Continuous Heating': '🔥 Continuous Heating'}.get(mode, '⚠️ Mode Unknown') -%}
+      {%- set timer_text = ('⏱️ Until ' ~ (as_timestamp(finish) | timestamp_custom('%I:%M %p', true))) if timer == 'active' and finish else ('⏱️ Timer Running' if timer == 'active' else ('⏸️ Timer Paused' if timer == 'paused' else ('⏱️ Timer Idle' if timer == 'idle' else '⚠️ Timer Unavailable'))) -%}
+      **🚗 Block Heater**<br>
+      🌡️ **{{ temperature_text }}** {{ outlet_text }}<br>
+      {{ mode_text }}<br>
+      {{ timer_text }}
 
   - type: horizontal-stack
     cards:
@@ -47,7 +29,6 @@ cards:
         icon: mdi:power-socket-us
         tap_action:
           action: toggle
-
       - type: tile
         entity: timer.block_heater
         name: Timer
