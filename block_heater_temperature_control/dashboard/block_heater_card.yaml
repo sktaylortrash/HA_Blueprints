@@ -5,6 +5,7 @@ cards:
   - type: markdown
     content: >-
       {% set temp = states('sensor.outdoor_temperature') %}
+      {% set unit = state_attr('sensor.outdoor_temperature', 'unit_of_measurement') %}
       {% set outlet = states('switch.block_heater_outlet') %}
       {% set timer = states('timer.block_heater') %}
       {% set mode = states('input_select.block_heater_mode') %}
@@ -12,7 +13,7 @@ cards:
 
       **🚗 Block Heater**
 
-      🌡️ **{{ temp ~ ' °C' if is_number(temp) else 'Unavailable' }}** ·
+      🌡️ **{{ temp ~ ' ' ~ unit if is_number(temp) and unit in ['°C', '°F'] else (temp ~ ' (unit unknown)' if is_number(temp) else 'Unavailable') }}** ·
       {% if outlet == 'on' %}🟢 **ON**
       {% elif outlet == 'off' %}⚫ **OFF**
       {% else %}⚠️ **Outlet unavailable**
