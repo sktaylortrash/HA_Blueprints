@@ -258,13 +258,15 @@ variables:
     {{ st is not none and not is_number(primary_c)
        and (as_timestamp(now()) - as_timestamp(st.last_changed)) >= (backup_delay | int) * 60 }}
   backup_unit: >-
-    {% if backup_entity == '' %}{{ none }}
-    {% elif backup_entity.startswith('weather.') %}{{ state_attr(backup_entity, 'temperature_unit') }}
-    {% else %}{{ state_attr(backup_entity, 'unit_of_measurement') }}{% endif %}
+    {% set entity = states.get(backup_entity) if backup_entity else none %}
+    {% if entity is none %}{{ none }}
+    {% elif backup_entity.startswith('weather.') %}{{ entity.attributes.get('temperature_unit') }}
+    {% else %}{{ entity.attributes.get('unit_of_measurement') }}{% endif %}
   backup_value: >-
-    {% if backup_entity == '' %}{{ none }}
-    {% elif backup_entity.startswith('weather.') %}{{ state_attr(backup_entity, 'temperature') }}
-    {% else %}{{ states(backup_entity) }}{% endif %}
+    {% set entity = states.get(backup_entity) if backup_entity else none %}
+    {% if entity is none %}{{ none }}
+    {% elif backup_entity.startswith('weather.') %}{{ entity.attributes.get('temperature') }}
+    {% else %}{{ entity.state }}{% endif %}
   backup_c: >-
     {% if backup_entity != '' and states(backup_entity) not in ['unknown', 'unavailable']
           and is_number(backup_value) and backup_unit in ['°C', '°F'] %}
