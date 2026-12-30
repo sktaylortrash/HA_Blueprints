@@ -15,23 +15,42 @@ cards:
       {%- set source = states(source_helper) if source_helper else 'Primary' -%}
       {%- set use_backup = source == 'Backup' and backup_entity != '' -%}
       {%- set selected = backup_entity if use_backup else sensor -%}
-      {%- set unit = state_attr(selected, 'temperature_unit') if use_backup and backup_entity.startswith('weather.') else state_attr(selected, 'unit_of_measurement') -%}
-      {%- set reading = state_attr(backup_entity, 'temperature') if use_backup and backup_entity.startswith('weather.') else states(selected) -%}
-      {%- set valid = source != 'Unavailable' and is_number(reading) and unit in ['°C', '°F'] and (not use_backup or states(backup_entity) not in ['unknown', 'unavailable']) -%}
-      {%- set adjustment = (backup_offset_c | float(0)) * (9 / 5 if unit == '°F' else 1) if use_backup else 0 -%}
-      {%- set temperature_text = (((reading | float) + adjustment) | round(1)) ~ unit if valid else 'Unavailable' -%}
-      {%- set source_text = (' 🌤️ Backup' if source == 'Backup' else (' 📡 Primary' if source == 'Primary' else ' ⚠️ Source Unavailable')) if source_helper and backup_entity else '' -%}
+      {%- set unit = state_attr(selected, 'unit_of_measurement') -%}
+      {%- set reading = states(selected) -%}
+      {%- set valid = source != 'Unavailable' and is_number(reading) and unit in
+      ['°C', '°F'] -%}
+      {%- set adjustment = (backup_offset_c | float(0)) * (9 / 5 if unit == '°F'
+      else 1) if use_backup else 0 -%}
+      {%- set temperature_text = (((reading | float) + adjustment) | round(1)) ~
+      unit if valid else 'Unavailable' -%}
+      {%- set source_text = (' 🌤️ Backup' if source == 'Backup' else (' 📡
+      Primary' if source == 'Primary' else ' ⚠️ Source Unavailable')) if
+      source_helper and backup_entity else '' -%}
       {%- set outlet = states(outlet_entity) -%}
       {%- set timer = states(timer_entity) -%}
       {%- set mode = states(mode_helper) -%}
       {%- set finish = state_attr(timer_entity, 'finishes_at') -%}
-      {%- set outlet_text = '🟢 ON' if outlet == 'on' else ('⚫ OFF' if outlet == 'off' else '⚠️ Outlet Unavailable') -%}
-      {%- set mode_text = {'Off': '💤 Heating Off', 'Short Heating': '🔵 Short Heating', 'Medium Heating': '🟠 Medium Heating', 'Extended Heating': '🔴 Extended Heating', 'Continuous Heating': '🔥 Continuous Heating'}.get(mode, '⚠️ Mode Unknown') -%}
-      {%- set timer_text = ('⏱️ Until ' ~ (as_timestamp(finish) | timestamp_custom('%I:%M %p', true))) if timer == 'active' and finish else ('⏱️ Timer Running' if timer == 'active' else ('⏸️ Timer Paused' if timer == 'paused' else ('⏱️ Timer Idle' if timer == 'idle' else '⚠️ Timer Unavailable'))) -%}
-      **🚗 Block Heater**<br>
-      🌡️ **{{ temperature_text }}** {{ outlet_text }}{{ source_text }}<br>
+      {%- set outlet_text = '🟢 ON' if outlet == 'on' else ('⚫ OFF' if outlet ==
+      'off' else '⚠️ Unavailable') -%}
+      {%- set mode_text = {
+        'Off': '💤 Heating Off',
+        'Short Heating': '🔵 Short Heating',
+        'Medium Heating': '🟠 Medium Heating',
+        'Extended Heating': '🔴 Extended Heating',
+        'Continuous Heating': '🔥 Continuous Heating'
+      }.get(mode, '⚠️ Mode Unknown') -%}
+      {%- set timer_text = ('⏱️ Until ' ~ (as_timestamp(finish) |
+      timestamp_custom('%I:%M %p', true))) if timer == 'active' and finish else
+      ('⏱️ Timer Running' if timer == 'active' else ('⏸️ Timer Paused' if timer
+      == 'paused' else ('⏱️ Timer Idle' if timer == 'idle' else '⚠️ Timer
+      Unavailable'))) -%}
+      <div style="line-height:1.35">
+      <strong>🚗 Block Heater</strong><br>
+      🌡️ <strong>{{ temperature_text }}</strong> {{ outlet_text }}{{
+      source_text }}<br>
       {{ mode_text }}<br>
       {{ timer_text }}
+      </div>
   - type: horizontal-stack
     cards:
       - type: tile
