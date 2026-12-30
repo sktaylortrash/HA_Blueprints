@@ -1,166 +1,207 @@
 # Temperature-Controlled Block Heater for Home Assistant
 
-A reusable Home Assistant blueprint that controls one or more block-heater outlets according to outdoor temperature. It supports **Celsius or Fahrenheit thresholds**, an **optional backup temperature source**, and a compact dashboard card with source monitoring.
+A reusable Home Assistant automation blueprint and compact Lovelace dashboard card for controlling vehicle block heaters (or other outdoor loads) using an outdoor temperature sensor.
 
-> **Safety:** Use an outdoor-rated smart plug and electrical installation suitable for the heater's power draw. This automation is not an electrical safety cutoff.
+The automation checks temperature hourly, at Home Assistant startup, and when a previously unavailable sensor recovers. It runs timed heating cycles at moderate cold temperatures and keeps the outlet on continuously at extreme cold temperatures.
+
+> **Safety:** Use a properly rated, outdoor-suitable smart plug and electrical installation for the connected heater. Confirm the plug's current and power ratings against the heater's nameplate. This automation is not a safety cutoff or a substitute for electrical protection.
 
 ## Features
 
-- Four configurable temperature thresholds and three heating durations (1–60 minutes)
-- Celsius/Fahrenheit sensor conversion and threshold selection
-- Hourly, Home Assistant startup, and primary-sensor recovery checks
-- Optional backup temperature sensor or weather entity with failover delay and adjustment
-- Configurable fallback if both temperature sources are unavailable
-- Automatic timer-based shutoff or continuous heating in extreme cold
-- Heating Mode helper, plus optional Temperature Source helper
-- Compact built-in dashboard card, **no HACS required**
+- Four configurable Celsius temperature thresholds
+- Three configurable heating durations (1–60 minutes)
+- One or more switch entities controlled together
+- Hourly evaluation on the hour
+- Startup evaluation and recovery from `unknown` / `unavailable` sensor readings
+- Timer-based shutoff in one automation
+- Continuous-on mode below the coldest threshold
+- Dropdown helper reporting the automation's last selected operating mode
+- Compact dashboard card using built-in Home Assistant cards; no HACS dependency
 
 ## Default heating schedule
 
-| Celsius | Fahrenheit | Outlet | Duration | Mode |
-|---|---|---|---|---|
-| Above -10°C | Above 14°F | Off | None | Off |
-| -10°C to above -20°C | 14°F to above -4°F | On | 10 min | Short Heating |
-| -20°C to above -30°C | -4°F to above -22°F | On | 25 min | Medium Heating |
-| -30°C to above -40°C | -22°F to above -40°F | On | 40 min | Extended Heating |
-| -40°C or colder | -40°F or colder | On | Continuous | Continuous Heating |
+| Outdoor temperature | Outlet | Timer | Mode helper |
+| --- | --- | --- | --- |
+| Above -10 °C | Off | Cancelled | Off |
+| -10 °C to above -20 °C | On | 10 minutes | Short Heating |
+| -20 °C to above -30 °C | On | 25 minutes | Medium Heating |
+| -30 °C to above -40 °C | On | 40 minutes | Extended Heating |
+| -40 °C or colder | On | Cancelled | Continuous Heating |
 
-Threshold values belong to the colder band. When a timed cycle finishes, outlets turn off and the mode returns to `Off` until the next evaluation.
+Exact boundary values belong to the colder band. For example, -20 °C starts medium heating, and -40 °C selects continuous heating.
+
+After a timed cycle expires, the outlet turns off and the mode helper returns to `Off`. A new cycle starts at the next hourly check, unless startup or sensor recovery causes an earlier evaluation.
+
 
 ## Requirements
 
-- Home Assistant with automation blueprint support
-- Primary temperature `sensor` with numeric state, `device_class: temperature`, and `unit_of_measurement` of `°C` or `°F`
-- One or more `switch` entities
-- A dedicated Timer helper and Heating Mode Dropdown helper
-- **Optional:** Backup temperature `sensor` or `weather` entity, and Temperature Source Dropdown helper
+- Home Assistant with automation blueprints enabled
+- Temperature sensor exposed as a `sensor` entity and reporting **degrees Celsius**
+- One or more controllable `switch` entities
+- One dedicated Timer helper
+- One dedicated Dropdown (`input_select`) helper
+
+The blueprint expects thresholds in strictly descending order: `threshold_1 > threshold_2 > threshold_3 > threshold_4`.
 
 ## Installation
 
-### 1. Create helpers
+### 1. Create the Timer helper
 
-Under **Settings → Devices & services → Helpers**:
+1. Open **Settings → Devices & services → Helpers**.
+2. Select **Create helper → Timer**.
+3. Name it **Block Heater Timer**.
+4. Set an initial duration such as `00:10:00`. The blueprint overrides this duration for each timed cycle.
+5. Optionally enable **Restore** so an active timer can recover after a Home Assistant restart.
+6. Save and note the entity ID (for example, `timer.blockheater`).
 
-1. Create a **Timer**, e.g. `timer.block_heater`. Its initial duration is overridden by the blueprint. **Restore** is optional.
-2. Create a **Dropdown**, e.g. `input_select.block_heater_mode`, with these exact options:
+### 2. Create the heating mode Dropdown helper
 
-   ```text
-   Off
-   Short Heating
-   Medium Heating
-   Extended Heating
-   Continuous Heating
-   ```
+1. Open **Settings → Devices & services → Helpers**.
+2. Select **Create helper → Dropdown**.
+3. Name it **Block Heater Mode**.
+4. Add these **exact** options, including capitalization:
 
-3. **Optional, only if using backup source monitoring:** Create a second Dropdown, e.g. `input_select.block_heater_temperature_source`, with these exact options:
+```text
+Off
+Short Heating
+Medium Heating
+Extended Heating
+Continuous Heating
+```
 
-   ```text
-   Primary
-   Backup
-   Unavailable
-   ```
+5. Save and note the entity ID (for example, `input_select.block_heater_mode`).
 
-A backup source does **not** require the second Dropdown. Leave the Temperature Source helper input empty if you don't want the source indicator.
+The automation calls `input_select.select_option` with these exact strings. If the helper has different options, those actions will fail.
 
-### 2. Install the blueprint
+### 3. Install the blueprint
 
-Copy `temperature_controlled_outlets.yaml` to:
+**Recommended: one-click import**
+
+[![Import Blueprint into Home Assistant](blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fsktaylortrash%2FHA_Blueprints%2Frefs%2Fheads%2Fmain%2Fblock_heater_temperature_control%2Fblueprint%2Ftemperature_controlled_outlets.yaml)
+
+1. Click the **Import Blueprint** button above.
+2. Select your Home Assistant instance if prompted.
+3. Review the blueprint and select **Import**.
+4. Go to **Settings → Automations & scenes → Blueprints**, select the imported blueprint, and create an automation.
+
+**Alternative: import using the GitHub URL**
+
+1. Open **Settings → Automations & scenes → Blueprints → Import blueprint**.
+2. Paste this URL:
+
+   [Temperature-Controlled Outlets blueprint on GitHub](https://github.com/sktaylortrash/HA_Blueprints/blob/main/block_heater_temperature_control/blueprint/temperature_controlled_outlets.yaml)
+
+3. Select **Preview**, then **Import**, and create an automation from the blueprint.
+
+**Last resort: manual installation**
+
+If URL-based importing isn't available, download the YAML file from GitHub and place it at:
 
 ```text
 /config/blueprints/automation/temperature_controlled_outlets.yaml
 ```
 
-Go to **Settings → Automations & scenes → Blueprints**, reload automations if necessary, and create or edit your automation. Do not run two automations against the same outlet and timer.
+Create the folders if necessary, then reload automations/blueprints and create the automation.
 
-Select the primary sensor, outlet(s), Timer, and Heating Mode helper. Choose **Threshold Unit** (Celsius by default) and configure the corresponding thresholds and durations. Both unit sets remain visible, but only the selected set is used. Thresholds must be strictly descending.
+**Updating an existing installation:** Update or re-import the blueprint, then edit the existing automation rather than creating a duplicate. Two automations controlling the same outlet and timer can conflict.
 
-The sensor's unit is detected independently. For example, a Fahrenheit sensor works with Celsius thresholds and vice versa.
+### 4. Configure the blueprint
 
-### 3. Configure the optional backup
+Select the temperature sensor, outlet switch(es), timer helper, and mode helper, then adjust thresholds and durations if desired.
 
-| Blueprint input | Default | Behavior |
-|---|---|---|
-| Backup Temperature Source | None | Optional `sensor.*` or `weather.*` entity |
-| Backup Activation Delay | 5 minutes | Wait after primary becomes unavailable |
-| Backup Temperature Adjustment | 0°C | Added to backup reading after conversion to Celsius |
-| Both Sources Unavailable | Keep Current State | Alternative: turn outlets off or on continuously |
-| Temperature Source Dropdown | None | Optional source monitoring (`Primary`, `Backup`, `Unavailable`) |
+Example configuration from the original installation:
 
-**Source selection:**
+| Blueprint input | Example |
+| --- | --- |
+| Temperature Sensor | `sensor.backdoortemp_temperature` |
+| Controlled Outlets | `switch.tofsmygga_plug_outdoor_switch_1` |
+| Outlet Timer | `timer.blockheater` |
+| Heating Mode Helper | `input_select.block_heater_mode` |
+| Thresholds 1–4 | `-10`, `-20`, `-30`, `-40` °C |
+| Durations 1–3 | `10`, `25`, `40` minutes |
 
-1. Use the primary sensor whenever its reading is valid.
-2. If the primary becomes unavailable, preserve existing outlet/timer behavior during the configured delay.
-3. After the delay, use a valid backup reading, including the adjustment. If neither source is usable, apply the selected fallback.
-4. Return to the primary immediately when it recovers to a valid reading.
+Each independent blueprint instance should have its **own timer and mode helper**.
 
-The backup may be a weather integration's temperature **sensor** (e.g. `sensor.regina_temperature`) or a `weather.*` entity. For a sensor, the reading comes from its state and `unit_of_measurement`; for a weather entity, it comes from its current `temperature` and `temperature_unit` attributes. **Forecast highs/lows are not used.**
+### 5. Add the standalone dashboard card
 
-**Offset example:** If the backup reports -27°C and your adjustment is -3°C, the automation evaluates -30°C. The adjustment input is always in Celsius, even if the backup reports Fahrenheit.
+![Block Heater Card](block_heater.png "block heater card example")
 
-**Source helper behavior:** If configured alongside a backup, the automation updates the helper to `Primary`, `Backup`, or `Unavailable` during temperature evaluations. Without a backup or helper, heating continues normally and no source update is attempted.
+1. Open the dashboard you want to use.
+2. Choose **Edit dashboard → Add card → Manual**.
+3. Paste the contents of `dashboard/block_heater_card.yaml`.
+4. Replace **every occurrence** of these example entity IDs with your own:
 
-### 4. Add the dashboard card
+| Example ID in card | Replace with |
+| --- | --- |
+| `sensor.outdoor_temperature` | Your Celsius temperature sensor |
+| `switch.block_heater_outlet` | Your outlet switch |
+| `timer.block_heater` | Your Timer helper |
+| `input_select.block_heater_mode` | Your Dropdown helper |
 
-![Block Heater dashboard card](block_heater.png)
-
-1. Open a dashboard and choose **Edit dashboard → Add card → Manual**.
-2. Paste `dashboard/block_heater_card.yaml`.
-3. Set the example entity IDs in the Markdown template and outlet/timer tiles:
-
-   | Example | Replace with |
-   |---|---|
-   | `sensor.outdoor_temperature` | Primary sensor |
-   | `switch.block_heater_outlet` | Outlet switch |
-   | `timer.block_heater` | Timer helper |
-   | `input_select.block_heater_mode` | Heating Mode helper |
-
-4. If using backup monitoring, also set `backup_entity`, `source_helper`, and `backup_offset_c` in the Markdown template. **The card offset must match the blueprint offset.** Otherwise leave the optional values empty.
 5. Save the card.
 
-The card shows the current primary temperature or, when `Backup` is selected, the **current adjusted backup temperature**. It displays the source indicator only when configured. The card uses a single HTML `<div>` with `<strong>` and `<br>` tags to preserve compact spacing in light and dark themes. Do not replace this with separate Markdown paragraphs.
+The standalone card displays the temperature, actual outlet state, last automation-selected heating mode, timer state/finish time, and outlet/timer tiles. It uses Home Assistant's built-in Markdown, Tile, Horizontal Stack, and Vertical Stack cards.
 
-The card shows **current** temperature, not necessarily the reading used at the last hourly evaluation. The Heating Mode helper reports the automation's last selected operating mode.
+> **Multiple outlets:** The blueprint supports multiple switches, but the sample dashboard card shows only one. Customize the card to show additional switches if needed.
 
 ## Testing
 
-1. In **Developer Tools → States**, verify the primary and optional backup have numeric readings and the appropriate `°C`/`°F` unit attributes.
-2. Test the Heating Mode Dropdown via **Developer Tools → Actions**:
+### Verify the Dropdown and dashboard
 
-   ```yaml
-   action: input_select.select_option
-   target:
-     entity_id: input_select.block_heater_mode
-   data:
-     option: "Medium Heating"
-   ```
+Open **Developer Tools → Actions**, select `input_select.select_option`, and test with your actual helper entity:
 
-3. At the next hourly run, inspect **Settings → Automations & scenes → [your automation] → Traces**. Confirm the outlet, timer, heating mode, and source helper.
-4. For failover testing, make the primary sensor unavailable in a **safe test setup** and allow the backup delay to elapse. Verify `Backup` and the adjusted reading, then restore the primary.
-5. Allow a timed cycle to finish and verify the outlet and Heating Mode return to `Off`.
+```yaml
+action: input_select.select_option
+target:
+  entity_id: input_select.block_heater_mode
+data:
+  option: "Medium Heating"
+```
 
-With default thresholds, -25°C and -13°F both select **Medium Heating (25 minutes)**. `automation.trigger` does not simulate the blueprint's trigger IDs, even with `skip_condition: false`.
+The dashboard should display **Medium Heating**. This only tests the helper/card connection, not the temperature automation.
+
+### Verify an actual temperature evaluation
+
+The most straightforward test is to wait until the next top of the hour, then inspect **Settings → Automations & scenes → [your automation] → Traces**.
+
+Check that:
+
+1. The `temperature_check` trigger ran.
+2. The temperature was a valid numeric Celsius reading.
+3. The thresholds were in descending order.
+4. The correct branch selected the outlet and timer actions.
+5. The Dropdown helper updated to the corresponding mode.
+
+**Manual-run caveat:** The blueprint branches on trigger IDs. Calling `automation.trigger` manually does **not** simulate the `temperature_check` trigger ID, even with `skip_condition: false`. To test a full branch, use a genuine scheduled trigger or a simulated trigger in the automation trace interface where supported.
+
+For a short-lived schedule test, temporarily change the blueprint's `time_pattern` trigger from `minutes: "0"` to `minutes: "/1"`, reload automations, observe a run, and **restore `minutes: "0"` afterward**. Every one-minute run restarts an active heating timer, so do not leave this test schedule enabled.
+
+### Verify timer completion
+
+Allow a timed cycle to finish normally. The outlet should turn off and the Dropdown helper should change to `Off`.
 
 ## Troubleshooting
 
 | Symptom | Check |
-|---|---|
-| Heating branch skipped | Numeric reading, valid unit, descending active thresholds |
-| Wrong heating duration | Selected Threshold Unit and corresponding values |
-| Backup not selected | Primary still valid, backup delay, backup state/unit |
-| Missing `temperature` / `temperature_unit` attributes | A `sensor.*` backup uses its **state** and `unit_of_measurement`, not weather attributes |
-| Source indicator missing | Source Dropdown selected in automation and entity ID configured in card |
-| Card says **Mode Unknown** | Heating Mode helper and its five exact options |
-| Card displays wrong backup temperature | Offset in card matches blueprint; sensor's displayed unit |
-| Timer never finishes | Ensure testing hasn't changed the hourly trigger to every minute |
+| --- | --- |
+| Card says **Mode Unknown** | Verify the Dropdown helper exists, has the exact five options, and has been updated by the automation. |
+| No action at the top of the hour | Confirm automation is enabled; inspect Traces and sensor numeric state. |
+| Heating branch is skipped | Confirm sensor uses Celsius and thresholds are strictly descending. |
+| Timer runs but outlet stays on | Check `timer.finished` event handling and whether the configured timer matches the event's entity ID. |
+| Card shows `unavailable` | Verify entity IDs and integrations under Developer Tools → States. |
+| Timer never finishes during testing | Make sure the temporary every-minute schedule has been reverted. |
+| Card mode differs from temperature band | The helper shows the last **executed** mode; normal temperature changes are only evaluated hourly. |
 
 ## Behavior and limitations
 
-- Normal temperature changes are evaluated hourly. Primary recovery and delayed primary-offline events can trigger earlier evaluations.
-- If the backup becomes available while the primary is still offline, it may not be evaluated until the next hourly check.
-- The blueprint checks whether the backup reading is numeric, **not how recently it was updated**. A stale weather reading may still be accepted.
-- Invalid temperature readings or unsupported units skip temperature-based actions; an already-on outlet is not automatically turned off unless the configured fallback is applied.
-- An hourly evaluation during an active timed cycle restarts the full selected duration.
-- Timer expirations while Home Assistant is offline do not replay a `timer.finished` event. Startup evaluation may start a new cycle.
-- Continuous heating cancels the timer and keeps outlets on until a later evaluation changes the mode.
-- Manual outlet toggles do not update the mode helper or start the timer. Switch state is not proof of actual power consumption.
-- Independent automation instances should use separate timers and helpers.
+- **Hourly operation:** Normal temperature changes do not immediately trigger a new heating cycle. Checks occur on the hour, at startup, or on sensor recovery.
+- **Sensor recovery:** Only transitions from `unknown` or `unavailable` to a numeric state cause immediate reevaluation.
+- **Invalid sensor readings:** Temperature-based actions are skipped. This does not automatically turn off an outlet already on.
+- **Invalid thresholds:** Temperature-based actions are skipped when thresholds are not strictly descending.
+- **Startup:** A valid temperature reading starts a new full cycle; it does not reconstruct time already elapsed before restart.
+- **Offline timer expiry:** Home Assistant does not replay `timer.finished` events that expire while Home Assistant is offline. A restart evaluation may begin a new cycle instead.
+- **Manual controls:** Manually toggling an outlet does not start a timer or update the mode helper. The helper is not a live electrical power sensor.
+- **Continuous mode:** At or below the coldest threshold, the timer is cancelled and the outlet stays on until a later evaluation selects another mode.
+- **Multiple outlets:** All configured outlets receive the same commands and share the selected timer.
+- **Timer restart:** An hourly evaluation during an active timed cycle restarts the timer with the full selected duration.
+
