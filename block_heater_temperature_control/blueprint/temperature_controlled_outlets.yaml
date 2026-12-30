@@ -370,86 +370,86 @@ actions:
                     value_template: "{{ is_number(temperature_c) }}"
                 sequence:
                   - choose:
-                  - conditions:
-                      - condition: template
-                        value_template: "{{ (temperature_c | float) > (effective_threshold_1 | float) }}"
-                    sequence:
-                      - action: timer.cancel
-                        target:
-                          entity_id: !input outlet_timer
-                      - action: homeassistant.turn_off
-                        target:
-                          entity_id: !input outlets
-                      - action: input_select.select_option
-                        target:
-                          entity_id: !input heating_mode
-                        data:
-                          option: 'Off'
-                  - conditions:
-                      - condition: template
-                        value_template: "{{ (temperature_c | float) <= (effective_threshold_1 | float) and (temperature_c | float) > (effective_threshold_2 | float) }}"
-                    sequence:
-                      - action: homeassistant.turn_on
-                        target:
-                          entity_id: !input outlets
-                      - action: timer.start
-                        target:
-                          entity_id: !input outlet_timer
-                        data:
-                          duration: "{{ (duration_1 | int) * 60 }}"
-                      - action: input_select.select_option
-                        target:
-                          entity_id: !input heating_mode
-                        data:
-                          option: 'Short Heating'
-                  - conditions:
-                      - condition: template
-                        value_template: "{{ (temperature_c | float) <= (effective_threshold_2 | float) and (temperature_c | float) > (effective_threshold_3 | float) }}"
-                    sequence:
-                      - action: homeassistant.turn_on
-                        target:
-                          entity_id: !input outlets
-                      - action: timer.start
-                        target:
-                          entity_id: !input outlet_timer
-                        data:
-                          duration: "{{ (duration_2 | int) * 60 }}"
-                      - action: input_select.select_option
-                        target:
-                          entity_id: !input heating_mode
-                        data:
-                          option: 'Medium Heating'
-                  - conditions:
-                      - condition: template
-                        value_template: "{{ (temperature_c | float) <= (effective_threshold_3 | float) and (temperature_c | float) > (effective_threshold_4 | float) }}"
-                    sequence:
-                      - action: homeassistant.turn_on
-                        target:
-                          entity_id: !input outlets
-                      - action: timer.start
-                        target:
-                          entity_id: !input outlet_timer
-                        data:
-                          duration: "{{ (duration_3 | int) * 60 }}"
-                      - action: input_select.select_option
-                        target:
-                          entity_id: !input heating_mode
-                        data:
-                          option: 'Extended Heating'
-                  - conditions:
-                      - condition: template
-                        value_template: "{{ (temperature_c | float) <= (effective_threshold_4 | float) }}"
-                    sequence:
-                      - action: timer.cancel
-                        target:
-                          entity_id: !input outlet_timer
-                      - action: homeassistant.turn_on
-                        target:
-                          entity_id: !input outlets
-                      - action: input_select.select_option
-                        target:
-                          entity_id: !input heating_mode
-                        data:
-                          option: 'Continuous Heating'
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ (temperature_c | float) > (effective_threshold_1 | float) }}"
+                        sequence:
+                          - action: timer.cancel
+                            target:
+                              entity_id: !input outlet_timer
+                          - action: homeassistant.turn_off
+                            target:
+                              entity_id: !input outlets
+                          - action: input_select.select_option
+                            target:
+                              entity_id: !input heating_mode
+                            data:
+                              option: 'Off'
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ (temperature_c | float) <= (effective_threshold_1 | float) and (temperature_c | float) > (effective_threshold_2 | float) }}"
+                        sequence:
+                          - action: homeassistant.turn_on
+                            target:
+                              entity_id: !input outlets
+                          - action: timer.start
+                            target:
+                              entity_id: !input outlet_timer
+                            data:
+                              duration: "{{ (duration_1 | int) * 60 }}"
+                          - action: input_select.select_option
+                            target:
+                              entity_id: !input heating_mode
+                            data:
+                              option: 'Short Heating'
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ (temperature_c | float) <= (effective_threshold_2 | float) and (temperature_c | float) > (effective_threshold_3 | float) }}"
+                        sequence:
+                          - action: homeassistant.turn_on
+                            target:
+                              entity_id: !input outlets
+                          - action: timer.start
+                            target:
+                              entity_id: !input outlet_timer
+                            data:
+                              duration: "{{ (duration_2 | int) * 60 }}"
+                          - action: input_select.select_option
+                            target:
+                              entity_id: !input heating_mode
+                            data:
+                              option: 'Medium Heating'
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ (temperature_c | float) <= (effective_threshold_3 | float) and (temperature_c | float) > (effective_threshold_4 | float) }}"
+                        sequence:
+                          - action: homeassistant.turn_on
+                            target:
+                              entity_id: !input outlets
+                          - action: timer.start
+                            target:
+                              entity_id: !input outlet_timer
+                            data:
+                              duration: "{{ (duration_3 | int) * 60 }}"
+                          - action: input_select.select_option
+                            target:
+                              entity_id: !input heating_mode
+                            data:
+                              option: 'Extended Heating'
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ (temperature_c | float) <= (effective_threshold_4 | float) }}"
+                        sequence:
+                          - action: timer.cancel
+                            target:
+                              entity_id: !input outlet_timer
+                          - action: homeassistant.turn_on
+                            target:
+                              entity_id: !input outlets
+                          - action: input_select.select_option
+                            target:
+                              entity_id: !input heating_mode
+                            data:
+                              option: 'Continuous Heating'
 mode: queued
 max: 5
