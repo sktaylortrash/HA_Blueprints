@@ -40,6 +40,15 @@ blueprint:
             - domain: sensor
               device_class: temperature
             - domain: weather
+    temperature_source_helper:
+      name: Temperature Source Dropdown (optional)
+      description: >
+        Optional input_select with exactly Primary, Backup, Unavailable.
+        Leave blank when no backup source or source monitoring is needed.
+      default: ''
+      selector:
+        entity:
+          domain: input_select
     backup_delay:
       name: Backup activation delay (minutes)
       description: Wait after primary sensor becomes unavailable before using backup.
@@ -222,6 +231,7 @@ variables:
   temperature_sensor: !input temperature_sensor
   outlet_timer: !input outlet_timer
   backup_entity: !input backup_entity
+  temperature_source_helper: !input temperature_source_helper
   backup_delay: !input backup_delay
   backup_offset_c: !input backup_offset_c
   both_unavailable: !input both_unavailable
@@ -263,6 +273,11 @@ variables:
   temperature_c: >-
     {% if is_number(primary_c) %}{{ primary_c | float }}
     {% elif primary_offline_long_enough | bool and is_number(backup_c) %}{{ backup_c | float }}
+    {% else %}{{ none }}{% endif %}
+  selected_source: >-
+    {% if is_number(primary_c) %}Primary
+    {% elif (primary_offline_long_enough | bool) and is_number(backup_c) %}Backup
+    {% elif primary_offline_long_enough | bool %}Unavailable
     {% else %}{{ none }}{% endif %}
   effective_threshold_1: "{{ ((threshold_f_1 | float) - 32) * 5 / 9 if threshold_unit == 'F' else (threshold_1 | float) }}"
   effective_threshold_2: "{{ ((threshold_f_2 | float) - 32) * 5 / 9 if threshold_unit == 'F' else (threshold_2 | float) }}"
@@ -307,6 +322,18 @@ actions:
         sequence:
           - condition: template
             value_template: "{{ thresholds_valid | bool }}"
+          # The source helper is optional and only used when a backup is configured.
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ temperature_source_helper != '' and backup_entity != ''
+                     and selected_source | trim in ['Primary', 'Backup', 'Unavailable'] }}
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: "{{ temperature_source_helper }}"
+                data:
+                  option: "{{ selected_source | trim }}"
           - choose:
               - conditions:
                   - condition: template
