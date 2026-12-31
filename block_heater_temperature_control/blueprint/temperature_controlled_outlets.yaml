@@ -30,6 +30,49 @@ blueprint:
       selector:
         entity:
           domain: input_select
+    verify_outlets:
+      name: Verify outlet state
+      default: true
+      selector:
+        boolean: {}
+    verification_timeout:
+      name: Verification timeout (seconds)
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 30
+          step: 1
+          mode: box
+    verification_retries:
+      name: Additional retry attempts
+      default: 2
+      selector:
+        number:
+          min: 0
+          max: 5
+          step: 1
+          mode: box
+    verification_retry_delay:
+      name: Delay before retry (seconds)
+      default: 2
+      selector:
+        number:
+          min: 0
+          max: 30
+          step: 1
+          mode: box
+    verification_notify:
+      name: Persistent notification on verification failure
+      default: false
+      selector:
+        boolean: {}
+    verification_mobile_service:
+      name: Mobile notification action (optional)
+      description: 'Enter a notify action, for example notify.mobile_app_my_phone. Leave blank to disable mobile alerts. Repeated failures may generate repeated alerts.'
+      default: ''
+      selector:
+        text: {}
     override_mode:
       name: Override Mode Dropdown (optional)
       description: Optional input_select with Automatic, Force Off, Force On. Configure all three override helpers to enable.
@@ -266,6 +309,12 @@ triggers:
 variables:
   temperature_sensor: !input temperature_sensor
   outlet_timer: !input outlet_timer
+  verify_outlets: !input verify_outlets
+  verification_timeout: !input verification_timeout
+  verification_retries: !input verification_retries
+  verification_retry_delay: !input verification_retry_delay
+  verification_notify: !input verification_notify
+  verification_mobile_service: !input verification_mobile_service
   override_mode: !input override_mode
   override_hours: !input override_hours
   override_until: !input override_until
@@ -376,6 +425,59 @@ actions:
                       - action: homeassistant.turn_off
                         target:
                           entity_id: !input outlets
+                        continue_on_error: true
+                      - if:
+                          - condition: template
+                            value_template: "{{ verify_outlets | bool }}"
+                        then:
+                          - repeat:
+                              for_each: !input outlets
+                              sequence:
+                                - variables:
+                                    checked_outlet: "{{ repeat.item }}"
+                                    desired_outlet_state: 'off'
+                                - repeat:
+                                    count: "{{ (verification_retries | int(2)) + 1 }}"
+                                    sequence:
+                                      - if:
+                                          - condition: template
+                                            value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                        then:
+                                          - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                            timeout:
+                                              seconds: "{{ verification_timeout | int(5) }}"
+                                            continue_on_timeout: true
+                                          - if:
+                                              - condition: template
+                                                value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                            then:
+                                              - delay:
+                                                  seconds: "{{ verification_retry_delay | int(2) }}"
+                                              - action: homeassistant.turn_off
+                                                target:
+                                                  entity_id: "{{ checked_outlet }}"
+                                                continue_on_error: true
+                                - if:
+                                    - condition: template
+                                      value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                  then:
+                                    - if:
+                                        - condition: template
+                                          value_template: "{{ verification_notify | bool }}"
+                                      then:
+                                        - action: persistent_notification.create
+                                          data:
+                                            title: Block Heater outlet verification failed
+                                            message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                    - if:
+                                        - condition: template
+                                          value_template: "{{ verification_mobile_service | trim != '' }}"
+                                      then:
+                                        - action: "{{ verification_mobile_service }}"
+                                          data:
+                                            title: Block Heater outlet verification failed
+                                            message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                          continue_on_error: true
                       - action: input_select.select_option
                         target:
                           entity_id: !input heating_mode
@@ -385,6 +487,59 @@ actions:
                   - action: homeassistant.turn_on
                     target:
                       entity_id: !input outlets
+                    continue_on_error: true
+                  - if:
+                      - condition: template
+                        value_template: "{{ verify_outlets | bool }}"
+                    then:
+                      - repeat:
+                          for_each: !input outlets
+                          sequence:
+                            - variables:
+                                checked_outlet: "{{ repeat.item }}"
+                                desired_outlet_state: 'on'
+                            - repeat:
+                                count: "{{ (verification_retries | int(2)) + 1 }}"
+                                sequence:
+                                  - if:
+                                      - condition: template
+                                        value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                    then:
+                                      - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                        timeout:
+                                          seconds: "{{ verification_timeout | int(5) }}"
+                                        continue_on_timeout: true
+                                      - if:
+                                          - condition: template
+                                            value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                        then:
+                                          - delay:
+                                              seconds: "{{ verification_retry_delay | int(2) }}"
+                                          - action: homeassistant.turn_on
+                                            target:
+                                              entity_id: "{{ checked_outlet }}"
+                                            continue_on_error: true
+                            - if:
+                                - condition: template
+                                  value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                              then:
+                                - if:
+                                    - condition: template
+                                      value_template: "{{ verification_notify | bool }}"
+                                  then:
+                                    - action: persistent_notification.create
+                                      data:
+                                        title: Block Heater outlet verification failed
+                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                - if:
+                                    - condition: template
+                                      value_template: "{{ verification_mobile_service | trim != '' }}"
+                                  then:
+                                    - action: "{{ verification_mobile_service }}"
+                                      data:
+                                        title: Block Heater outlet verification failed
+                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                      continue_on_error: true
                   - action: input_select.select_option
                     target:
                       entity_id: !input heating_mode
@@ -425,10 +580,124 @@ actions:
               - action: timer.cancel
                 target:
                   entity_id: !input outlet_timer
-              - action: >-
-                  {{ 'homeassistant.turn_on' if override_state == 'Force On' else 'homeassistant.turn_off' }}
-                target:
-                  entity_id: !input outlets
+              - choose:
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ override_state == 'Force On' }}"
+                    sequence:
+                      - action: homeassistant.turn_on
+                        target:
+                          entity_id: !input outlets
+                        continue_on_error: true
+                      - if:
+                          - condition: template
+                            value_template: "{{ verify_outlets | bool }}"
+                        then:
+                          - repeat:
+                              for_each: !input outlets
+                              sequence:
+                                - variables:
+                                    checked_outlet: "{{ repeat.item }}"
+                                    desired_outlet_state: 'on'
+                                - repeat:
+                                    count: "{{ (verification_retries | int(2)) + 1 }}"
+                                    sequence:
+                                      - if:
+                                          - condition: template
+                                            value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                        then:
+                                          - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                            timeout:
+                                              seconds: "{{ verification_timeout | int(5) }}"
+                                            continue_on_timeout: true
+                                          - if:
+                                              - condition: template
+                                                value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                            then:
+                                              - delay:
+                                                  seconds: "{{ verification_retry_delay | int(2) }}"
+                                              - action: homeassistant.turn_on
+                                                target:
+                                                  entity_id: "{{ checked_outlet }}"
+                                                continue_on_error: true
+                                - if:
+                                    - condition: template
+                                      value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                  then:
+                                    - if:
+                                        - condition: template
+                                          value_template: "{{ verification_notify | bool }}"
+                                      then:
+                                        - action: persistent_notification.create
+                                          data:
+                                            title: Block Heater outlet verification failed
+                                            message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                    - if:
+                                        - condition: template
+                                          value_template: "{{ verification_mobile_service | trim != '' }}"
+                                      then:
+                                        - action: "{{ verification_mobile_service }}"
+                                          data:
+                                            title: Block Heater outlet verification failed
+                                            message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                          continue_on_error: true
+                default:
+                  - action: homeassistant.turn_off
+                    target:
+                      entity_id: !input outlets
+                    continue_on_error: true
+                  - if:
+                      - condition: template
+                        value_template: "{{ verify_outlets | bool }}"
+                    then:
+                      - repeat:
+                          for_each: !input outlets
+                          sequence:
+                            - variables:
+                                checked_outlet: "{{ repeat.item }}"
+                                desired_outlet_state: 'off'
+                            - repeat:
+                                count: "{{ (verification_retries | int(2)) + 1 }}"
+                                sequence:
+                                  - if:
+                                      - condition: template
+                                        value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                    then:
+                                      - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                        timeout:
+                                          seconds: "{{ verification_timeout | int(5) }}"
+                                        continue_on_timeout: true
+                                      - if:
+                                          - condition: template
+                                            value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                        then:
+                                          - delay:
+                                              seconds: "{{ verification_retry_delay | int(2) }}"
+                                          - action: homeassistant.turn_off
+                                            target:
+                                              entity_id: "{{ checked_outlet }}"
+                                            continue_on_error: true
+                            - if:
+                                - condition: template
+                                  value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                              then:
+                                - if:
+                                    - condition: template
+                                      value_template: "{{ verification_notify | bool }}"
+                                  then:
+                                    - action: persistent_notification.create
+                                      data:
+                                        title: Block Heater outlet verification failed
+                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                - if:
+                                    - condition: template
+                                      value_template: "{{ verification_mobile_service | trim != '' }}"
+                                  then:
+                                    - action: "{{ verification_mobile_service }}"
+                                      data:
+                                        title: Block Heater outlet verification failed
+                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                      continue_on_error: true
       # Only run normal logic for genuine temperature triggers, timer events,
       # or an explicit return to Automatic. Expiry minute checks do nothing otherwise.
       - conditions:
@@ -451,6 +720,59 @@ actions:
                   - action: homeassistant.turn_off
                     target:
                       entity_id: !input outlets
+                    continue_on_error: true
+                  - if:
+                      - condition: template
+                        value_template: "{{ verify_outlets | bool }}"
+                    then:
+                      - repeat:
+                          for_each: !input outlets
+                          sequence:
+                            - variables:
+                                checked_outlet: "{{ repeat.item }}"
+                                desired_outlet_state: 'off'
+                            - repeat:
+                                count: "{{ (verification_retries | int(2)) + 1 }}"
+                                sequence:
+                                  - if:
+                                      - condition: template
+                                        value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                    then:
+                                      - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                        timeout:
+                                          seconds: "{{ verification_timeout | int(5) }}"
+                                        continue_on_timeout: true
+                                      - if:
+                                          - condition: template
+                                            value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                        then:
+                                          - delay:
+                                              seconds: "{{ verification_retry_delay | int(2) }}"
+                                          - action: homeassistant.turn_off
+                                            target:
+                                              entity_id: "{{ checked_outlet }}"
+                                            continue_on_error: true
+                            - if:
+                                - condition: template
+                                  value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                              then:
+                                - if:
+                                    - condition: template
+                                      value_template: "{{ verification_notify | bool }}"
+                                  then:
+                                    - action: persistent_notification.create
+                                      data:
+                                        title: Block Heater outlet verification failed
+                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                - if:
+                                    - condition: template
+                                      value_template: "{{ verification_mobile_service | trim != '' }}"
+                                  then:
+                                    - action: "{{ verification_mobile_service }}"
+                                      data:
+                                        title: Block Heater outlet verification failed
+                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                      continue_on_error: true
                   - action: input_select.select_option
                     target:
                       entity_id: !input heating_mode
@@ -503,6 +825,59 @@ actions:
                           - action: homeassistant.turn_off
                             target:
                               entity_id: !input outlets
+                            continue_on_error: true
+                          - if:
+                              - condition: template
+                                value_template: "{{ verify_outlets | bool }}"
+                            then:
+                              - repeat:
+                                  for_each: !input outlets
+                                  sequence:
+                                    - variables:
+                                        checked_outlet: "{{ repeat.item }}"
+                                        desired_outlet_state: 'off'
+                                    - repeat:
+                                        count: "{{ (verification_retries | int(2)) + 1 }}"
+                                        sequence:
+                                          - if:
+                                              - condition: template
+                                                value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                            then:
+                                              - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                                timeout:
+                                                  seconds: "{{ verification_timeout | int(5) }}"
+                                                continue_on_timeout: true
+                                              - if:
+                                                  - condition: template
+                                                    value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                                then:
+                                                  - delay:
+                                                      seconds: "{{ verification_retry_delay | int(2) }}"
+                                                  - action: homeassistant.turn_off
+                                                    target:
+                                                      entity_id: "{{ checked_outlet }}"
+                                                    continue_on_error: true
+                                    - if:
+                                        - condition: template
+                                          value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                      then:
+                                        - if:
+                                            - condition: template
+                                              value_template: "{{ verification_notify | bool }}"
+                                          then:
+                                            - action: persistent_notification.create
+                                              data:
+                                                title: Block Heater outlet verification failed
+                                                message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                        - if:
+                                            - condition: template
+                                              value_template: "{{ verification_mobile_service | trim != '' }}"
+                                          then:
+                                            - action: "{{ verification_mobile_service }}"
+                                              data:
+                                                title: Block Heater outlet verification failed
+                                                message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                              continue_on_error: true
                           - action: input_select.select_option
                             target:
                               entity_id: !input heating_mode
@@ -518,6 +893,59 @@ actions:
                           - action: homeassistant.turn_on
                             target:
                               entity_id: !input outlets
+                            continue_on_error: true
+                          - if:
+                              - condition: template
+                                value_template: "{{ verify_outlets | bool }}"
+                            then:
+                              - repeat:
+                                  for_each: !input outlets
+                                  sequence:
+                                    - variables:
+                                        checked_outlet: "{{ repeat.item }}"
+                                        desired_outlet_state: 'on'
+                                    - repeat:
+                                        count: "{{ (verification_retries | int(2)) + 1 }}"
+                                        sequence:
+                                          - if:
+                                              - condition: template
+                                                value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                            then:
+                                              - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                                timeout:
+                                                  seconds: "{{ verification_timeout | int(5) }}"
+                                                continue_on_timeout: true
+                                              - if:
+                                                  - condition: template
+                                                    value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                                then:
+                                                  - delay:
+                                                      seconds: "{{ verification_retry_delay | int(2) }}"
+                                                  - action: homeassistant.turn_on
+                                                    target:
+                                                      entity_id: "{{ checked_outlet }}"
+                                                    continue_on_error: true
+                                    - if:
+                                        - condition: template
+                                          value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                      then:
+                                        - if:
+                                            - condition: template
+                                              value_template: "{{ verification_notify | bool }}"
+                                          then:
+                                            - action: persistent_notification.create
+                                              data:
+                                                title: Block Heater outlet verification failed
+                                                message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                        - if:
+                                            - condition: template
+                                              value_template: "{{ verification_mobile_service | trim != '' }}"
+                                          then:
+                                            - action: "{{ verification_mobile_service }}"
+                                              data:
+                                                title: Block Heater outlet verification failed
+                                                message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                              continue_on_error: true
                           - action: input_select.select_option
                             target:
                               entity_id: !input heating_mode
@@ -538,6 +966,59 @@ actions:
                                   - action: homeassistant.turn_off
                                     target:
                                       entity_id: !input outlets
+                                    continue_on_error: true
+                                  - if:
+                                      - condition: template
+                                        value_template: "{{ verify_outlets | bool }}"
+                                    then:
+                                      - repeat:
+                                          for_each: !input outlets
+                                          sequence:
+                                            - variables:
+                                                checked_outlet: "{{ repeat.item }}"
+                                                desired_outlet_state: 'off'
+                                            - repeat:
+                                                count: "{{ (verification_retries | int(2)) + 1 }}"
+                                                sequence:
+                                                  - if:
+                                                      - condition: template
+                                                        value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                                    then:
+                                                      - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                                        timeout:
+                                                          seconds: "{{ verification_timeout | int(5) }}"
+                                                        continue_on_timeout: true
+                                                      - if:
+                                                          - condition: template
+                                                            value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                                        then:
+                                                          - delay:
+                                                              seconds: "{{ verification_retry_delay | int(2) }}"
+                                                          - action: homeassistant.turn_off
+                                                            target:
+                                                              entity_id: "{{ checked_outlet }}"
+                                                            continue_on_error: true
+                                            - if:
+                                                - condition: template
+                                                  value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                              then:
+                                                - if:
+                                                    - condition: template
+                                                      value_template: "{{ verification_notify | bool }}"
+                                                  then:
+                                                    - action: persistent_notification.create
+                                                      data:
+                                                        title: Block Heater outlet verification failed
+                                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                                - if:
+                                                    - condition: template
+                                                      value_template: "{{ verification_mobile_service | trim != '' }}"
+                                                  then:
+                                                    - action: "{{ verification_mobile_service }}"
+                                                      data:
+                                                        title: Block Heater outlet verification failed
+                                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                                      continue_on_error: true
                                   - action: input_select.select_option
                                     target:
                                       entity_id: !input heating_mode
@@ -550,6 +1031,59 @@ actions:
                                   - action: homeassistant.turn_on
                                     target:
                                       entity_id: !input outlets
+                                    continue_on_error: true
+                                  - if:
+                                      - condition: template
+                                        value_template: "{{ verify_outlets | bool }}"
+                                    then:
+                                      - repeat:
+                                          for_each: !input outlets
+                                          sequence:
+                                            - variables:
+                                                checked_outlet: "{{ repeat.item }}"
+                                                desired_outlet_state: 'on'
+                                            - repeat:
+                                                count: "{{ (verification_retries | int(2)) + 1 }}"
+                                                sequence:
+                                                  - if:
+                                                      - condition: template
+                                                        value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                                    then:
+                                                      - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                                        timeout:
+                                                          seconds: "{{ verification_timeout | int(5) }}"
+                                                        continue_on_timeout: true
+                                                      - if:
+                                                          - condition: template
+                                                            value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                                        then:
+                                                          - delay:
+                                                              seconds: "{{ verification_retry_delay | int(2) }}"
+                                                          - action: homeassistant.turn_on
+                                                            target:
+                                                              entity_id: "{{ checked_outlet }}"
+                                                            continue_on_error: true
+                                            - if:
+                                                - condition: template
+                                                  value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                              then:
+                                                - if:
+                                                    - condition: template
+                                                      value_template: "{{ verification_notify | bool }}"
+                                                  then:
+                                                    - action: persistent_notification.create
+                                                      data:
+                                                        title: Block Heater outlet verification failed
+                                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                                - if:
+                                                    - condition: template
+                                                      value_template: "{{ verification_mobile_service | trim != '' }}"
+                                                  then:
+                                                    - action: "{{ verification_mobile_service }}"
+                                                      data:
+                                                        title: Block Heater outlet verification failed
+                                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                                      continue_on_error: true
                                   - action: timer.start
                                     target:
                                       entity_id: !input outlet_timer
@@ -567,6 +1101,59 @@ actions:
                                   - action: homeassistant.turn_on
                                     target:
                                       entity_id: !input outlets
+                                    continue_on_error: true
+                                  - if:
+                                      - condition: template
+                                        value_template: "{{ verify_outlets | bool }}"
+                                    then:
+                                      - repeat:
+                                          for_each: !input outlets
+                                          sequence:
+                                            - variables:
+                                                checked_outlet: "{{ repeat.item }}"
+                                                desired_outlet_state: 'on'
+                                            - repeat:
+                                                count: "{{ (verification_retries | int(2)) + 1 }}"
+                                                sequence:
+                                                  - if:
+                                                      - condition: template
+                                                        value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                                    then:
+                                                      - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                                        timeout:
+                                                          seconds: "{{ verification_timeout | int(5) }}"
+                                                        continue_on_timeout: true
+                                                      - if:
+                                                          - condition: template
+                                                            value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                                        then:
+                                                          - delay:
+                                                              seconds: "{{ verification_retry_delay | int(2) }}"
+                                                          - action: homeassistant.turn_on
+                                                            target:
+                                                              entity_id: "{{ checked_outlet }}"
+                                                            continue_on_error: true
+                                            - if:
+                                                - condition: template
+                                                  value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                              then:
+                                                - if:
+                                                    - condition: template
+                                                      value_template: "{{ verification_notify | bool }}"
+                                                  then:
+                                                    - action: persistent_notification.create
+                                                      data:
+                                                        title: Block Heater outlet verification failed
+                                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                                - if:
+                                                    - condition: template
+                                                      value_template: "{{ verification_mobile_service | trim != '' }}"
+                                                  then:
+                                                    - action: "{{ verification_mobile_service }}"
+                                                      data:
+                                                        title: Block Heater outlet verification failed
+                                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                                      continue_on_error: true
                                   - action: timer.start
                                     target:
                                       entity_id: !input outlet_timer
@@ -584,6 +1171,59 @@ actions:
                                   - action: homeassistant.turn_on
                                     target:
                                       entity_id: !input outlets
+                                    continue_on_error: true
+                                  - if:
+                                      - condition: template
+                                        value_template: "{{ verify_outlets | bool }}"
+                                    then:
+                                      - repeat:
+                                          for_each: !input outlets
+                                          sequence:
+                                            - variables:
+                                                checked_outlet: "{{ repeat.item }}"
+                                                desired_outlet_state: 'on'
+                                            - repeat:
+                                                count: "{{ (verification_retries | int(2)) + 1 }}"
+                                                sequence:
+                                                  - if:
+                                                      - condition: template
+                                                        value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                                    then:
+                                                      - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                                        timeout:
+                                                          seconds: "{{ verification_timeout | int(5) }}"
+                                                        continue_on_timeout: true
+                                                      - if:
+                                                          - condition: template
+                                                            value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                                        then:
+                                                          - delay:
+                                                              seconds: "{{ verification_retry_delay | int(2) }}"
+                                                          - action: homeassistant.turn_on
+                                                            target:
+                                                              entity_id: "{{ checked_outlet }}"
+                                                            continue_on_error: true
+                                            - if:
+                                                - condition: template
+                                                  value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                              then:
+                                                - if:
+                                                    - condition: template
+                                                      value_template: "{{ verification_notify | bool }}"
+                                                  then:
+                                                    - action: persistent_notification.create
+                                                      data:
+                                                        title: Block Heater outlet verification failed
+                                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                                - if:
+                                                    - condition: template
+                                                      value_template: "{{ verification_mobile_service | trim != '' }}"
+                                                  then:
+                                                    - action: "{{ verification_mobile_service }}"
+                                                      data:
+                                                        title: Block Heater outlet verification failed
+                                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                                      continue_on_error: true
                                   - action: timer.start
                                     target:
                                       entity_id: !input outlet_timer
@@ -604,6 +1244,59 @@ actions:
                                   - action: homeassistant.turn_on
                                     target:
                                       entity_id: !input outlets
+                                    continue_on_error: true
+                                  - if:
+                                      - condition: template
+                                        value_template: "{{ verify_outlets | bool }}"
+                                    then:
+                                      - repeat:
+                                          for_each: !input outlets
+                                          sequence:
+                                            - variables:
+                                                checked_outlet: "{{ repeat.item }}"
+                                                desired_outlet_state: 'on'
+                                            - repeat:
+                                                count: "{{ (verification_retries | int(2)) + 1 }}"
+                                                sequence:
+                                                  - if:
+                                                      - condition: template
+                                                        value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                                    then:
+                                                      - wait_template: "{{ is_state(checked_outlet, desired_outlet_state) }}"
+                                                        timeout:
+                                                          seconds: "{{ verification_timeout | int(5) }}"
+                                                        continue_on_timeout: true
+                                                      - if:
+                                                          - condition: template
+                                                            value_template: "{{ not is_state(checked_outlet, desired_outlet_state) and repeat.index <= (verification_retries | int(2)) }}"
+                                                        then:
+                                                          - delay:
+                                                              seconds: "{{ verification_retry_delay | int(2) }}"
+                                                          - action: homeassistant.turn_on
+                                                            target:
+                                                              entity_id: "{{ checked_outlet }}"
+                                                            continue_on_error: true
+                                            - if:
+                                                - condition: template
+                                                  value_template: "{{ not is_state(checked_outlet, desired_outlet_state) }}"
+                                              then:
+                                                - if:
+                                                    - condition: template
+                                                      value_template: "{{ verification_notify | bool }}"
+                                                  then:
+                                                    - action: persistent_notification.create
+                                                      data:
+                                                        title: Block Heater outlet verification failed
+                                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Reported: {{ states(checked_outlet) }}."
+                                                - if:
+                                                    - condition: template
+                                                      value_template: "{{ verification_mobile_service | trim != '' }}"
+                                                  then:
+                                                    - action: "{{ verification_mobile_service }}"
+                                                      data:
+                                                        title: Block Heater outlet verification failed
+                                                        message: "{{ checked_outlet }} did not confirm {{ desired_outlet_state }} after {{ (verification_retries | int(2)) + 1 }} attempts. Last reported state: {{ states(checked_outlet) }}."
+                                                      continue_on_error: true
                                   - action: input_select.select_option
                                     target:
                                       entity_id: !input heating_mode

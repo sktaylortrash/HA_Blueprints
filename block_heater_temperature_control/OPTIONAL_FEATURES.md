@@ -2,11 +2,19 @@
 
 [← Back to the main README](README.md)
 
-These features are **optional**. Complete the [basic installation](README.md#quick-installation) first. The Timer and Heating Mode Dropdown helpers described in the main README remain required by the current blueprint.
+These features live in three **collapsed, clearly labelled optional sections** of the blueprint editor. Complete **1. Required Setup** and **2. Heating Configuration** as described in the [main README](README.md#blueprint-configuration-layout) first. The Timer and Heating Mode Dropdown helpers remain required by the current blueprint.
+
+| Blueprint section | Details below | What happens if left alone |
+| --- | --- | --- |
+| **3. Backup Temperature (Optional)** | [Backup source](#1-backup-temperature-source) | Primary sensor only; no backup helper required |
+| **4. Timed Overrides (Optional)** | [Overrides](#2-timed-overrides) | Normal automatic control; no override helpers required |
+| **5. Outlet Verification & Notifications (Optional)** | [Verification](#3-outlet-verification-and-retry) and [mobile alerts](#4-mobile-failure-notifications) | Verification uses its enabled default; notifications remain disabled |
+
+Expand only the section you want to configure. All original input IDs and defaults are preserved in the grouped blueprint.
 
 ## 1. Backup temperature source
 
-Choose a second temperature **sensor** or a `weather.*` entity as the backup. A sensor from a weather integration, such as `sensor.regina_temperature`, is treated as a sensor: its **state** contains the temperature, and `unit_of_measurement` contains °C or °F. A `weather.*` entity typically uses `temperature` and `temperature_unit` attributes.
+Expand **3. Backup Temperature (Optional)**. Choose a second temperature **sensor** or a `weather.*` entity as the backup. A sensor from a weather integration, such as `sensor.regina_temperature`, is treated as a sensor: its **state** contains the temperature, and `unit_of_measurement` contains °C or °F. A `weather.*` entity typically uses `temperature` and `temperature_unit` attributes.
 
 Configure:
 
@@ -20,7 +28,7 @@ A valid numeric reading does not necessarily guarantee freshness. The blueprint 
 
 ## 2. Timed overrides
 
-Create **all three** helpers only if you want timed overrides:
+Expand **4. Timed Overrides (Optional)**. Create **all three** helpers only if you want timed overrides:
 
 | Helper | Type | Configuration |
 | --- | --- | --- |
@@ -34,7 +42,7 @@ The blueprint checks expiration every minute, so expiration may be enforced up t
 
 ## 3. Outlet verification and retry
 
-Outlet verification is optional and requires **no additional helpers**.
+Expand **5. Outlet Verification & Notifications (Optional)** to configure outlet verification. It requires **no additional helpers**. **Verification is enabled by default**, despite being located in an optional section; disable the toggle if you do not want this behavior.
 
 | Blueprint input | Default |
 | --- | --- |
@@ -50,13 +58,13 @@ Verification checks **Home Assistant's reported switch state**, not actual curre
 
 ## 4. Mobile failure notifications
 
-The **Mobile notification action (optional)** blueprint input accepts an action name such as:
+In **5. Outlet Verification & Notifications (Optional)**, the **Mobile notification action (optional)** input accepts an action name such as:
 
 ```text
 notify.mobile_app_my_phone
 ```
 
-Find the real action name in **Developer Tools → Actions**, searching for `notify.mobile_app_`. Leave the input empty to disable mobile alerts. The Home Assistant Companion App must be configured on the target device with notification permission enabled.
+Find the real action name in **Tools → Actions**, searching for `notify.mobile_app_`. Leave the input empty to disable mobile alerts. The Home Assistant Companion App must be configured on the target device with notification permission enabled.
 
 ### Notify multiple phones
 
@@ -75,7 +83,7 @@ Restart Home Assistant after updating the configuration. In the blueprint's mobi
 
 ### Safe notification delivery test
 
-In **Developer Tools → Actions**, use YAML mode:
+In **Tools → Actions**, use YAML mode:
 
 ```yaml
 action: notify.all_mobile_devices
@@ -112,7 +120,7 @@ The optional dashboard card can display temperature, outlet state, active Primar
 1. Confirm normal automatic heating and timer completion with a supervised outlet.
 2. Test Force On, Force Off, manual return to Automatic, expiration, and Home Assistant restart recovery if overrides are configured.
 3. Confirm outlet verification with the default 5-second timeout and two retries. Do not intentionally interrupt a heater's power during an unsupervised test.
-4. Test notification delivery independently through Developer Tools before enabling failure alerts.
+4. Test notification delivery independently through Tools before enabling failure alerts.
 5. Review logs and traces after upgrades.
 
 [← Back to the main README](README.md)

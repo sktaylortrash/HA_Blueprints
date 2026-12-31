@@ -18,6 +18,22 @@ A reusable Home Assistant automation blueprint for controlling one or more smart
 
 Download [`temperature_controlled_outlets.yaml`](blueprint/temperature_controlled_outlets.yaml) and save it under `<config>/blueprints/automation/<your_folder>/temperature_controlled_outlets.yaml`. Reload automations, then create an automation from the blueprint. Prefer importing so updates are easier to manage.
 
+## Blueprint configuration layout
+
+The automation editor organizes settings into **five collapsible sections**. For a basic installation, complete the first two; the other three are clearly marked **Optional** and can remain collapsed.
+
+| Section in blueprint editor | What to configure | Initial display |
+| --- | --- | --- |
+| **1. Required Setup** | Temperature sensor, outlet switches, Timer helper, Heating Mode Dropdown | Expanded |
+| **2. Heating Configuration** | Celsius/Fahrenheit threshold unit, four thresholds for each unit, and short/medium/extended heating durations | Expanded |
+| **3. Backup Temperature (Optional)** | Backup sensor or weather entity, source helper, activation delay, offset, unavailable behavior | Collapsed |
+| **4. Timed Overrides (Optional)** | Override mode, duration, and expiration helpers | Collapsed |
+| **5. Outlet Verification & Notifications (Optional)** | Verification toggle, timeout, retries, delay, persistent and mobile alerts | Collapsed |
+
+**Note:** Outlet verification is enabled by default even though its settings are in an optional section. Expand Section 5 to disable it if you do not want verification. All other advanced features can be left unconfigured.
+
+See [Optional Features and Troubleshooting](OPTIONAL_FEATURES.md) for Sections 3–5.
+
 ## Required setup
 
 You need:
@@ -35,7 +51,7 @@ You need:
   Continuous Heating
   ```
 
-Create helpers under **Settings → Devices & services → Helpers → Create helper**. Then create the automation from the blueprint and select the temperature sensor, outlets, Timer helper, and heating mode Dropdown helper.
+Create helpers under **Settings → Devices & services → Helpers → Create helper**. In the blueprint editor, expand **1. Required Setup** and select the temperature sensor, outlets, Timer helper, and Heating Mode Dropdown helper. Then review **2. Heating Configuration** and adjust thresholds and durations as needed.
 
 ### Basic operation
 
@@ -53,7 +69,7 @@ Thresholds can instead be configured in Fahrenheit. Review your heater's require
 
 ## Optional features
 
-All the following are documented in **[Optional Features and Troubleshooting](OPTIONAL_FEATURES.md)**:
+Sections **3–5** are documented in **[Optional Features and Troubleshooting](OPTIONAL_FEATURES.md)**:
 
 - Weather or secondary physical temperature sensor as backup
 - Temperature source indicator and backup adjustment
@@ -75,9 +91,3 @@ Back up the working blueprint and automation configuration before upgrading. Upd
 - Use appropriately rated outlets, cords, and heaters; follow equipment instructions.
 - Home Assistant, sensor, network, or outlet failures can prevent intended switching. Never treat this blueprint as a safety-rated controller.
 - If an override or outlet verification feature is enabled, test it with the outlet supervised before relying on it while away.
-
-## Files
-
-- [`blueprint/temperature_controlled_outlets.yaml`](blueprint/temperature_controlled_outlets.yaml): automation blueprint
-- [`OPTIONAL_FEATURES.md`](OPTIONAL_FEATURES.md): advanced setup and troubleshooting
-- [`blueprint_import.svg`](blueprint_import.svg): one-click import button image
