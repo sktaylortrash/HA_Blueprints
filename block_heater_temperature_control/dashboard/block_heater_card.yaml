@@ -1,17 +1,21 @@
 # Replace example entity IDs in both the Markdown template and outlet/timer tiles.
 # Optional: leave backup_entity and source_helper empty when unused.
 # Match backup_offset_c to the automation blueprint's backup adjustment.
+# Override helpers are optional; set all three to display override status.
 type: vertical-stack
 cards:
   - type: markdown
     content: >-
-      {%- set sensor = 'sensor.outdoor_temperature' -%}
-      {%- set outlet_entity = 'switch.block_heater_outlet' -%}
-      {%- set timer_entity = 'timer.block_heater' -%}
+      {%- set sensor = 'sensor.backdoortemp_temperature' -%}
+      {%- set outlet_entity = 'switch.tofsmygga_plug_outdoor_switch_1' -%}
+      {%- set timer_entity = 'timer.blockheater' -%}
       {%- set mode_helper = 'input_select.block_heater_mode' -%}
-      {%- set backup_entity = '' -%}
-      {%- set source_helper = '' -%}
+      {%- set backup_entity = 'sensor.regina_temperature' -%}
+      {%- set source_helper = 'input_select.block_heater_temperature_source' -%}
       {%- set backup_offset_c = 0 -%}
+      {%- set override_mode_entity = 'input_select.block_heater_override' -%}
+      {%- set override_hours_entity = 'input_number.block_heater_override_hours' -%}
+      {%- set override_until_entity = 'input_datetime.block_heater_override_until' -%}
       {%- set source = states(source_helper) if source_helper else 'Primary' -%}
       {%- set use_backup = source == 'Backup' and backup_entity != '' -%}
       {%- set selected = backup_entity if use_backup else sensor -%}
@@ -44,22 +48,45 @@ cards:
       ('⏱️ Timer Running' if timer == 'active' else ('⏸️ Timer Paused' if timer
       == 'paused' else ('⏱️ Timer Idle' if timer == 'idle' else '⚠️ Timer
       Unavailable'))) -%}
+      {%- set override_configured = override_mode_entity != '' and override_hours_entity != '' and override_until_entity != '' -%}
+      {%- set override_mode = states(override_mode_entity) if override_configured else 'Automatic' -%}
+      {%- set override_end = states(override_until_entity) if override_configured else '' -%}
+      {%- set override_ts = as_timestamp(override_end, 0) if override_configured else 0 -%}
+      {%- set override_active = override_configured and override_mode in ['Force On', 'Force Off'] and override_ts > as_timestamp(now()) -%}
+      {%- set override_pending = override_configured and override_mode in ['Force On', 'Force Off'] and not override_active -%}
+      {%- set override_text = ('🔥 Force On' if override_mode == 'Force On' else '🚫 Force Off') if override_active else ('⚠️ Override Expired' if override_pending else mode_text) -%}
+      {%- set override_end_text = '⏳ Until ' ~ (override_ts | timestamp_custom('%a %b %d, %I:%M %p', true)) if override_active else timer_text -%}
       <div style="line-height:1.35">
       <strong>🚗 Block Heater</strong><br>
       🌡️ <strong>{{ temperature_text }}</strong> {{ outlet_text }}{{
       source_text }}<br>
-      {{ mode_text }}<br>
-      {{ timer_text }}
+      {{ override_text }}<br>
+      {{ override_end_text }}
       </div>
   - type: horizontal-stack
     cards:
       - type: tile
-        entity: switch.block_heater_outlet
+        entity: switch.tofsmygga_plug_outdoor_switch_1
         name: Outlet
         icon: mdi:power-socket-us
         tap_action:
           action: toggle
       - type: tile
-        entity: timer.block_heater
+        entity: timer.blockheater
         name: Timer
         icon: mdi:timer-outline
+  # Compact override controls. Tap a tile to open its editor.
+  - type: horizontal-stack
+    cards:
+      - type: tile
+        entity: input_select.block_heater_override
+        name: Override
+        icon: mdi:hand-back-right
+        tap_action:
+          action: more-info
+      - type: tile
+        entity: input_number.block_heater_override_hours
+        name: Hours
+        icon: mdi:clock-outline
+        tap_action:
+          action: more-info

@@ -30,6 +30,27 @@ blueprint:
       selector:
         entity:
           domain: input_select
+    override_mode:
+      name: Override Mode Dropdown (optional)
+      description: Optional input_select with Automatic, Force Off, Force On. Configure all three override helpers to enable.
+      default: ''
+      selector:
+        entity:
+          domain: input_select
+    override_hours:
+      name: Override Duration Number (optional)
+      description: Optional input_number containing duration in hours (e.g. 1 to 336).
+      default: ''
+      selector:
+        entity:
+          domain: input_number
+    override_until:
+      name: Override Expiration Date/Time (optional)
+      description: Optional input_datetime helper with BOTH date and time enabled.
+      default: ''
+      selector:
+        entity:
+          domain: input_datetime
     backup_entity:
       name: Backup temperature source (optional)
       description: Temperature sensor or weather entity (current temperature attribute).
@@ -211,6 +232,20 @@ triggers:
   - trigger: state
     entity_id: !input temperature_sensor
     id: sensor_state_change
+  # Check absolute override expiry each minute (does not evaluate temperature otherwise).
+  - trigger: time_pattern
+    minutes: '/1'
+    id: override_expiry_check
+  - trigger: event
+    event_type: state_changed
+    event_data:
+      entity_id: !input override_mode
+    id: override_mode_changed
+  - trigger: event
+    event_type: block_heater_override_resumed
+    event_data:
+      override_entity: !input override_mode
+    id: override_resumed
   # Delayed failover when the primary goes offline.
   - trigger: state
     entity_id: !input temperature_sensor
@@ -230,6 +265,9 @@ triggers:
 variables:
   temperature_sensor: !input temperature_sensor
   outlet_timer: !input outlet_timer
+  override_mode: !input override_mode
+  override_hours: !input override_hours
+  override_until: !input override_until
   backup_entity: !input backup_entity
   temperature_source_helper: !input temperature_source_helper
   backup_delay: !input backup_delay
@@ -247,6 +285,18 @@ variables:
   duration_1: !input duration_1
   duration_2: !input duration_2
   duration_3: !input duration_3
+  override_enabled: >-
+    {{ override_mode != '' and override_hours != '' and override_until != '' }}
+  override_state: >-
+    {{ states(override_mode) if override_enabled | bool else 'Automatic' }}
+  override_deadline: >-
+    {{ as_timestamp(states(override_until), 0) if override_enabled | bool else 0 }}
+  override_active: >-
+    {{ (override_enabled | bool) and override_state in ['Force On', 'Force Off']
+       and (override_deadline | float(0)) > as_timestamp(now()) }}
+  override_expired: >-
+    {{ (override_enabled | bool) and override_state in ['Force On', 'Force Off']
+       and (override_deadline | float(0)) <= as_timestamp(now()) }}
   primary_unit: "{{ state_attr(temperature_sensor, 'unit_of_measurement') }}"
   primary_c: >-
     {% set value = states(temperature_sensor) %}
@@ -289,61 +339,113 @@ variables:
     {{ (effective_threshold_1 | float) > (effective_threshold_2 | float)
        and (effective_threshold_2 | float) > (effective_threshold_3 | float)
        and (effective_threshold_3 | float) > (effective_threshold_4 | float) }}
-
 actions:
   - choose:
+      # New override selection: save a persistent absolute expiry, or resume automatic.
       - conditions:
           - condition: trigger
-            id: timer_finished
+            id: override_mode_changed
           - condition: template
-            value_template: "{{ trigger.event.data.get('entity_id') == outlet_timer }}"
+            value_template: >-
+              {{ override_enabled | bool and trigger.event.data.get('entity_id') == override_mode
+                 and trigger.event.data.get('old_state') is not none
+                 and trigger.event.data.get('new_state') is not none
+                 and trigger.event.data.old_state.state in ['Automatic', 'Force On', 'Force Off']
+                 and trigger.event.data.old_state.state != trigger.event.data.new_state.state
+                 and trigger.event.data.new_state.state in ['Automatic', 'Force On', 'Force Off'] }}
         sequence:
-          - action: homeassistant.turn_off
-            target:
-              entity_id: !input outlets
+          - if:
+              - condition: template
+                value_template: "{{ trigger.event.data.new_state.state in ['Force On', 'Force Off'] }}"
+            then:
+              - action: input_datetime.set_datetime
+                target:
+                  entity_id: "{{ override_until }}"
+                data:
+                  timestamp: "{{ (as_timestamp(now()) + (states(override_hours) | float(1)) * 3600) | int }}"
+              - action: timer.cancel
+                target:
+                  entity_id: !input outlet_timer
+              - choose:
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ trigger.event.data.new_state.state == 'Force Off' }}"
+                    sequence:
+                      - action: homeassistant.turn_off
+                        target:
+                          entity_id: !input outlets
+                      - action: input_select.select_option
+                        target:
+                          entity_id: !input heating_mode
+                        data:
+                          option: 'Off'
+                default:
+                  - action: homeassistant.turn_on
+                    target:
+                      entity_id: !input outlets
+                  - action: input_select.select_option
+                    target:
+                      entity_id: !input heating_mode
+                    data:
+                      option: 'Continuous Heating'
+            else:
+              # Manual cancellation: immediately return to automatic control.
+              - action: timer.cancel
+                target:
+                  entity_id: !input outlet_timer
+              - action: input_datetime.set_datetime
+                target:
+                  entity_id: "{{ override_until }}"
+                data:
+                  timestamp: "{{ as_timestamp(now()) | int }}"
+              - event: block_heater_override_resumed
+                event_data:
+                  override_entity: "{{ override_mode }}"
+      # Expired override: switch mode to Automatic; its state event resumes heating.
+      - conditions:
+          - condition: template
+            value_template: "{{ override_expired | bool and trigger.id in ['override_expiry_check', 'startup', 'temperature_check', 'primary_offline'] }}"
+        sequence:
           - action: input_select.select_option
             target:
-              entity_id: !input heating_mode
+              entity_id: "{{ override_mode }}"
             data:
-              option: 'Off'
+              option: 'Automatic'
+      # Active override: enforce state on startup/hourly, ignore timer and sensor events.
       - conditions:
+          - condition: template
+            value_template: "{{ override_active | bool }}"
+        sequence:
+          - if:
+              - condition: trigger
+                id: [startup, temperature_check]
+            then:
+              - action: timer.cancel
+                target:
+                  entity_id: !input outlet_timer
+              - action: >-
+                  {{ 'homeassistant.turn_on' if override_state == 'Force On' else 'homeassistant.turn_off' }}
+                target:
+                  entity_id: !input outlets
+      # Only run normal logic for genuine temperature triggers, timer events,
+      # or an explicit return to Automatic. Expiry minute checks do nothing otherwise.
+      - conditions:
+          - condition: template
+            value_template: "{{ not (override_active | bool) }}"
           - condition: or
             conditions:
               - condition: trigger
-                id: [temperature_check, startup, primary_offline]
-              - condition: and
-                conditions:
-                  - condition: trigger
-                    id: sensor_state_change
-                  - condition: template
-                    value_template: >-
-                      {{ trigger.from_state is not none
-                         and trigger.to_state is not none
-                         and trigger.from_state.state in ['unavailable', 'unknown']
-                         and is_number(trigger.to_state.state) }}
+                id: [temperature_check, startup, primary_offline, sensor_state_change, timer_finished]
+              - condition: trigger
+                id: override_resumed
         sequence:
-          - condition: template
-            value_template: "{{ thresholds_valid | bool }}"
-          # The source helper is optional and only used when a backup is configured.
-          - if:
-              - condition: template
-                value_template: >-
-                  {{ temperature_source_helper != '' and backup_entity != ''
-                     and selected_source | trim in ['Primary', 'Backup', 'Unavailable'] }}
-            then:
-              - action: input_select.select_option
-                target:
-                  entity_id: "{{ temperature_source_helper }}"
-                data:
-                  option: "{{ selected_source | trim }}"
           - choose:
               - conditions:
+                  - condition: trigger
+                    id: timer_finished
                   - condition: template
-                    value_template: "{{ not is_number(temperature_c) and not is_number(primary_c) and (primary_offline_long_enough | bool) and both_unavailable == 'off' }}"
+                    value_template: "{{ trigger.event.data.get('entity_id') == outlet_timer }}"
                 sequence:
-                  - action: timer.cancel
-                    target:
-                      entity_id: !input outlet_timer
                   - action: homeassistant.turn_off
                     target:
                       entity_id: !input outlets
@@ -353,28 +455,45 @@ actions:
                     data:
                       option: 'Off'
               - conditions:
-                  - condition: template
-                    value_template: "{{ not is_number(temperature_c) and not is_number(primary_c) and (primary_offline_long_enough | bool) and both_unavailable == 'on' }}"
+                  - condition: or
+                    conditions:
+                      - condition: trigger
+                        id: [temperature_check, startup, primary_offline]
+                      - condition: and
+                        conditions:
+                          - condition: trigger
+                            id: override_resumed
+                          - condition: template
+                            value_template: "{{ override_enabled | bool and trigger.event.data.get('override_entity') == override_mode }}"
+                      - condition: and
+                        conditions:
+                          - condition: trigger
+                            id: sensor_state_change
+                          - condition: template
+                            value_template: >-
+                              {{ trigger.from_state is not none
+                                 and trigger.to_state is not none
+                                 and trigger.from_state.state in ['unavailable', 'unknown']
+                                 and is_number(trigger.to_state.state) }}
                 sequence:
-                  - action: timer.cancel
-                    target:
-                      entity_id: !input outlet_timer
-                  - action: homeassistant.turn_on
-                    target:
-                      entity_id: !input outlets
-                  - action: input_select.select_option
-                    target:
-                      entity_id: !input heating_mode
-                    data:
-                      option: 'Continuous Heating'
-              - conditions:
                   - condition: template
-                    value_template: "{{ is_number(temperature_c) }}"
-                sequence:
+                    value_template: "{{ thresholds_valid | bool }}"
+                  # The source helper is optional and only used when a backup is configured.
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {{ temperature_source_helper != '' and backup_entity != ''
+                             and selected_source | trim in ['Primary', 'Backup', 'Unavailable'] }}
+                    then:
+                      - action: input_select.select_option
+                        target:
+                          entity_id: "{{ temperature_source_helper }}"
+                        data:
+                          option: "{{ selected_source | trim }}"
                   - choose:
                       - conditions:
                           - condition: template
-                            value_template: "{{ (temperature_c | float) > (effective_threshold_1 | float) }}"
+                            value_template: "{{ not is_number(temperature_c) and not is_number(primary_c) and (primary_offline_long_enough | bool) and both_unavailable == 'off' }}"
                         sequence:
                           - action: timer.cancel
                             target:
@@ -389,58 +508,7 @@ actions:
                               option: 'Off'
                       - conditions:
                           - condition: template
-                            value_template: "{{ (temperature_c | float) <= (effective_threshold_1 | float) and (temperature_c | float) > (effective_threshold_2 | float) }}"
-                        sequence:
-                          - action: homeassistant.turn_on
-                            target:
-                              entity_id: !input outlets
-                          - action: timer.start
-                            target:
-                              entity_id: !input outlet_timer
-                            data:
-                              duration: "{{ (duration_1 | int) * 60 }}"
-                          - action: input_select.select_option
-                            target:
-                              entity_id: !input heating_mode
-                            data:
-                              option: 'Short Heating'
-                      - conditions:
-                          - condition: template
-                            value_template: "{{ (temperature_c | float) <= (effective_threshold_2 | float) and (temperature_c | float) > (effective_threshold_3 | float) }}"
-                        sequence:
-                          - action: homeassistant.turn_on
-                            target:
-                              entity_id: !input outlets
-                          - action: timer.start
-                            target:
-                              entity_id: !input outlet_timer
-                            data:
-                              duration: "{{ (duration_2 | int) * 60 }}"
-                          - action: input_select.select_option
-                            target:
-                              entity_id: !input heating_mode
-                            data:
-                              option: 'Medium Heating'
-                      - conditions:
-                          - condition: template
-                            value_template: "{{ (temperature_c | float) <= (effective_threshold_3 | float) and (temperature_c | float) > (effective_threshold_4 | float) }}"
-                        sequence:
-                          - action: homeassistant.turn_on
-                            target:
-                              entity_id: !input outlets
-                          - action: timer.start
-                            target:
-                              entity_id: !input outlet_timer
-                            data:
-                              duration: "{{ (duration_3 | int) * 60 }}"
-                          - action: input_select.select_option
-                            target:
-                              entity_id: !input heating_mode
-                            data:
-                              option: 'Extended Heating'
-                      - conditions:
-                          - condition: template
-                            value_template: "{{ (temperature_c | float) <= (effective_threshold_4 | float) }}"
+                            value_template: "{{ not is_number(temperature_c) and not is_number(primary_c) and (primary_offline_long_enough | bool) and both_unavailable == 'on' }}"
                         sequence:
                           - action: timer.cancel
                             target:
@@ -453,5 +521,91 @@ actions:
                               entity_id: !input heating_mode
                             data:
                               option: 'Continuous Heating'
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ is_number(temperature_c) }}"
+                        sequence:
+                          - choose:
+                              - conditions:
+                                  - condition: template
+                                    value_template: "{{ (temperature_c | float) > (effective_threshold_1 | float) }}"
+                                sequence:
+                                  - action: timer.cancel
+                                    target:
+                                      entity_id: !input outlet_timer
+                                  - action: homeassistant.turn_off
+                                    target:
+                                      entity_id: !input outlets
+                                  - action: input_select.select_option
+                                    target:
+                                      entity_id: !input heating_mode
+                                    data:
+                                      option: 'Off'
+                              - conditions:
+                                  - condition: template
+                                    value_template: "{{ (temperature_c | float) <= (effective_threshold_1 | float) and (temperature_c | float) > (effective_threshold_2 | float) }}"
+                                sequence:
+                                  - action: homeassistant.turn_on
+                                    target:
+                                      entity_id: !input outlets
+                                  - action: timer.start
+                                    target:
+                                      entity_id: !input outlet_timer
+                                    data:
+                                      duration: "{{ (duration_1 | int) * 60 }}"
+                                  - action: input_select.select_option
+                                    target:
+                                      entity_id: !input heating_mode
+                                    data:
+                                      option: 'Short Heating'
+                              - conditions:
+                                  - condition: template
+                                    value_template: "{{ (temperature_c | float) <= (effective_threshold_2 | float) and (temperature_c | float) > (effective_threshold_3 | float) }}"
+                                sequence:
+                                  - action: homeassistant.turn_on
+                                    target:
+                                      entity_id: !input outlets
+                                  - action: timer.start
+                                    target:
+                                      entity_id: !input outlet_timer
+                                    data:
+                                      duration: "{{ (duration_2 | int) * 60 }}"
+                                  - action: input_select.select_option
+                                    target:
+                                      entity_id: !input heating_mode
+                                    data:
+                                      option: 'Medium Heating'
+                              - conditions:
+                                  - condition: template
+                                    value_template: "{{ (temperature_c | float) <= (effective_threshold_3 | float) and (temperature_c | float) > (effective_threshold_4 | float) }}"
+                                sequence:
+                                  - action: homeassistant.turn_on
+                                    target:
+                                      entity_id: !input outlets
+                                  - action: timer.start
+                                    target:
+                                      entity_id: !input outlet_timer
+                                    data:
+                                      duration: "{{ (duration_3 | int) * 60 }}"
+                                  - action: input_select.select_option
+                                    target:
+                                      entity_id: !input heating_mode
+                                    data:
+                                      option: 'Extended Heating'
+                              - conditions:
+                                  - condition: template
+                                    value_template: "{{ (temperature_c | float) <= (effective_threshold_4 | float) }}"
+                                sequence:
+                                  - action: timer.cancel
+                                    target:
+                                      entity_id: !input outlet_timer
+                                  - action: homeassistant.turn_on
+                                    target:
+                                      entity_id: !input outlets
+                                  - action: input_select.select_option
+                                    target:
+                                      entity_id: !input heating_mode
+                                    data:
+                                      option: 'Continuous Heating'
 mode: queued
 max: 5

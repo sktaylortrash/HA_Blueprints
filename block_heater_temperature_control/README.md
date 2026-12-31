@@ -75,35 +75,38 @@ The automation calls `input_select.select_option` with these exact strings. If t
 
 ### 3. Install the blueprint
 
-**Recommended: one-click import**
-
-[![Import Blueprint into Home Assistant](blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fsktaylortrash%2FHA_Blueprints%2Frefs%2Fheads%2Fmain%2Fblock_heater_temperature_control%2Fblueprint%2Ftemperature_controlled_outlets.yaml)
-
-1. Click the **Import Blueprint** button above.
-2. Select your Home Assistant instance if prompted.
-3. Review the blueprint and select **Import**.
-4. Go to **Settings → Automations & scenes → Blueprints**, select the imported blueprint, and create an automation.
-
-**Alternative: import using the GitHub URL**
-
-1. Open **Settings → Automations & scenes → Blueprints → Import blueprint**.
-2. Paste this URL:
-
-   [Temperature-Controlled Outlets blueprint on GitHub](https://github.com/sktaylortrash/HA_Blueprints/blob/main/block_heater_temperature_control/blueprint/temperature_controlled_outlets.yaml)
-
-3. Select **Preview**, then **Import**, and create an automation from the blueprint.
-
-**Last resort: manual installation**
-
-If URL-based importing isn't available, download the YAML file from GitHub and place it at:
+Copy `blueprints/automation/temperature_controlled_outlets.yaml` into your Home Assistant configuration directory at:
 
 ```text
 /config/blueprints/automation/temperature_controlled_outlets.yaml
 ```
 
-Create the folders if necessary, then reload automations/blueprints and create the automation.
+Then open **Settings → Automations & scenes → Blueprints** and reload automations/blueprints if necessary. Create an automation using **Temperature Controlled Outlets**.
 
-**Updating an existing installation:** Update or re-import the blueprint, then edit the existing automation rather than creating a duplicate. Two automations controlling the same outlet and timer can conflict.
+If you already have an automation created from an earlier version of this blueprint, **edit that automation instead of creating a second one**. Two automations controlling the same outlet and timer can conflict.
+
+### Optional timed overrides (survive restarts)
+
+The override feature is **disabled unless all three helpers are selected** in the blueprint. Users who do not need overrides can skip this section entirely.
+
+Under **Settings → Devices & services → Helpers**, create:
+
+1. **Dropdown**, e.g. `input_select.block_heater_override`, with exact options `Automatic`, `Force Off`, `Force On`. Set the initial option to **Automatic**.
+2. **Number**, e.g. `input_number.block_heater_override_hours`, for the duration in **hours**. Suggested minimum `0.5`, maximum `336` (14 days), step `0.5`, default `3`.
+3. **Date and/or time**, e.g. `input_datetime.block_heater_override_until`, with **both date and time** enabled. The automation writes the expiration; you do not need to set it manually.
+
+Select these three helpers in the blueprint's **Override Mode Dropdown**, **Override Duration Number**, and **Override Expiration Date/Time** fields.
+
+To use an override:
+
+1. Set the Number helper to the desired hours (e.g. `72` for three days away, or `3` for extended heating).
+2. Change the Dropdown from **Automatic** to **Force Off** or **Force On**.
+3. The automation immediately cancels the normal heating timer and enforces the selected outlet state. The expiration is stored as an absolute date/time, so restarts do not extend it.
+4. When it expires (checked each minute), the Dropdown returns to **Automatic** and temperature control resumes. Selecting **Automatic** manually also resumes control immediately.
+
+**Note:** To start another override with the same mode, switch to **Automatic** first, then select the desired mode again. Changing the duration Number alone does not restart or extend an active override.
+
+During Force On/Off, hourly checks and heating-timer completion cannot change the override state. On startup, an active override is re-enforced; an expired override is cleared. The Heating Mode helper displays `Off` for Force Off and `Continuous Heating` for Force On, so the Override Dropdown is the authoritative indicator that an override is active.
 
 ### 4. Configure the blueprint
 
@@ -204,4 +207,3 @@ Allow a timed cycle to finish normally. The outlet should turn off and the Dropd
 - **Continuous mode:** At or below the coldest threshold, the timer is cancelled and the outlet stays on until a later evaluation selects another mode.
 - **Multiple outlets:** All configured outlets receive the same commands and share the selected timer.
 - **Timer restart:** An hourly evaluation during an active timed cycle restarts the timer with the full selected duration.
-
