@@ -33,7 +33,8 @@ blueprint:
     override_mode:
       name: Override Mode Dropdown (optional)
       description: Optional input_select with Automatic, Force Off, Force On. Configure all three override helpers to enable.
-      default: ''
+      # Placeholder is intentionally nonexistent; permits an optional state trigger.
+      default: input_select.block_heater_override_not_configured
       selector:
         entity:
           domain: input_select
@@ -236,10 +237,10 @@ triggers:
   - trigger: time_pattern
     minutes: '/1'
     id: override_expiry_check
-  - trigger: event
-    event_type: state_changed
-    event_data:
-      entity_id: !input override_mode
+  # Target only the configured override dropdown. The default placeholder
+  # permits the optional feature to remain unconfigured.
+  - trigger: state
+    entity_id: !input override_mode
     id: override_mode_changed
   - trigger: event
     event_type: block_heater_override_resumed
@@ -286,7 +287,7 @@ variables:
   duration_2: !input duration_2
   duration_3: !input duration_3
   override_enabled: >-
-    {{ override_mode != '' and override_hours != '' and override_until != '' }}
+    {{ override_mode not in ['', 'input_select.block_heater_override_not_configured'] and override_hours != '' and override_until != '' }}
   override_state: >-
     {{ states(override_mode) if override_enabled | bool else 'Automatic' }}
   override_deadline: >-
@@ -304,16 +305,16 @@ variables:
       {{ ((value | float) - 32) * 5 / 9 if primary_unit == '°F' else (value | float) }}
     {% else %}{{ none }}{% endif %}
   primary_offline_long_enough: >-
-    {% set st = states.get(temperature_sensor) %}
+    {% set st = states[temperature_sensor] %}
     {{ st is not none and not is_number(primary_c)
        and (as_timestamp(now()) - as_timestamp(st.last_changed)) >= (backup_delay | int) * 60 }}
   backup_unit: >-
-    {% set entity = states.get(backup_entity) if backup_entity else none %}
+    {% set entity = states[backup_entity] if backup_entity else none %}
     {% if entity is none %}{{ none }}
     {% elif backup_entity.startswith('weather.') %}{{ entity.attributes.get('temperature_unit') }}
     {% else %}{{ entity.attributes.get('unit_of_measurement') }}{% endif %}
   backup_value: >-
-    {% set entity = states.get(backup_entity) if backup_entity else none %}
+    {% set entity = states[backup_entity] if backup_entity else none %}
     {% if entity is none %}{{ none }}
     {% elif backup_entity.startswith('weather.') %}{{ entity.attributes.get('temperature') }}
     {% else %}{{ entity.state }}{% endif %}
@@ -347,16 +348,17 @@ actions:
             id: override_mode_changed
           - condition: template
             value_template: >-
-              {{ override_enabled | bool and trigger.event.data.get('entity_id') == override_mode
-                 and trigger.event.data.get('old_state') is not none
-                 and trigger.event.data.get('new_state') is not none
-                 and trigger.event.data.old_state.state in ['Automatic', 'Force On', 'Force Off']
-                 and trigger.event.data.old_state.state != trigger.event.data.new_state.state
-                 and trigger.event.data.new_state.state in ['Automatic', 'Force On', 'Force Off'] }}
+              {{ override_enabled | bool
+                 and trigger.entity_id == override_mode
+                 and trigger.from_state is not none
+                 and trigger.to_state is not none
+                 and trigger.from_state.state in ['Automatic', 'Force On', 'Force Off']
+                 and trigger.from_state.state != trigger.to_state.state
+                 and trigger.to_state.state in ['Automatic', 'Force On', 'Force Off'] }}
         sequence:
           - if:
               - condition: template
-                value_template: "{{ trigger.event.data.new_state.state in ['Force On', 'Force Off'] }}"
+                value_template: "{{ trigger.to_state.state in ['Force On', 'Force Off'] }}"
             then:
               - action: input_datetime.set_datetime
                 target:
@@ -369,7 +371,7 @@ actions:
               - choose:
                   - conditions:
                       - condition: template
-                        value_template: "{{ trigger.event.data.new_state.state == 'Force Off' }}"
+                        value_template: "{{ trigger.to_state.state == 'Force Off' }}"
                     sequence:
                       - action: homeassistant.turn_off
                         target:
