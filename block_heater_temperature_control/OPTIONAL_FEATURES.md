@@ -1,126 +1,148 @@
 # Optional Features and Troubleshooting
 
-[← Back to the main README](README.md)
+[← Back to README and basic installation](README.md)
 
-These features live in three **collapsed, clearly labelled optional sections** of the blueprint editor. Complete **1. Required Setup** and **2. Heating Configuration** as described in the [main README](README.md#blueprint-configuration-layout) first. The Timer and Heating Mode Dropdown helpers remain required by the current blueprint.
+The Block Heater blueprint uses five **unnumbered, collapsible** configuration sections:
 
-| Blueprint section | Details below | What happens if left alone |
-| --- | --- | --- |
-| **3. Backup Temperature (Optional)** | [Backup source](#1-backup-temperature-source) | Primary sensor only; no backup helper required |
-| **4. Timed Overrides (Optional)** | [Overrides](#2-timed-overrides) | Normal automatic control; no override helpers required |
-| **5. Outlet Verification & Notifications (Optional)** | [Verification](#3-outlet-verification-and-retry) and [mobile alerts](#4-mobile-failure-notifications) | Verification uses its enabled default; notifications remain disabled |
+| Blueprint section | Initial display | Purpose |
+|---|---|---|
+| **Required Setup** | Expanded | Core devices and helpers |
+| **Heating Configuration** | Expanded | Thresholds, units and heating durations |
+| **Backup Temperature (Optional)** | Collapsed | Backup source, offset and recovery validation |
+| **Timed Overrides (Optional)** | Collapsed | Temporary Force On and Force Off |
+| **Outlet Verification & Notifications (Optional)** | Collapsed | State confirmation, retries and alerts |
 
-Expand only the section you want to configure. All original input IDs and defaults are preserved in the grouped blueprint.
+For a basic installation, start with **Required Setup** and **Heating Configuration**. Expand only the optional sections you need. Note that **Verify outlet state** is enabled by default, even though its settings are in an optional section.
 
-## 1. Backup temperature source
+## Backup Temperature (Optional)
 
-Expand **3. Backup Temperature (Optional)**. Choose a second temperature **sensor** or a `weather.*` entity as the backup. A sensor from a weather integration, such as `sensor.regina_temperature`, is treated as a sensor: its **state** contains the temperature, and `unit_of_measurement` contains °C or °F. A `weather.*` entity typically uses `temperature` and `temperature_unit` attributes.
+Expand **Backup Temperature (Optional)** to configure a secondary temperature source when the primary becomes unavailable.
 
-Configure:
+- **Backup temperature source (optional):** Select a temperature sensor or a weather entity that provides a current temperature attribute.
+- **Temperature Source Dropdown (optional):** An `input_select` with the exact options `Primary`, `Backup`, `Unavailable`. It can be used to show the selected source on a dashboard and is required if recovery validation is enabled.
+- **Backup activation delay (minutes):** Default **5**. Prevents brief primary outages from immediately switching sources.
+- **Backup temperature adjustment (Celsius):** Default **0°C**, adjustable from -15°C to +15°C. The adjustment is applied after converting the backup reading to Celsius. A negative offset makes the adjusted reading colder.
+- **Both sources unavailable:** Choose whether to keep the current outlet/timer state (default), turn outlets off and cancel the timer, or turn outlets on continuously and cancel the timer.
 
-- **Backup temperature source**: optional sensor or weather entity.
-- **Backup activation delay**: default 5 minutes after the primary becomes unavailable.
-- **Backup temperature adjustment (Celsius)**: default 0°C, added after conversion to Celsius. Use a negative offset to treat the backup as colder.
-- **Both sources unavailable**: keep current state/timer (default), turn outlets off, or turn outlets on continuously.
-- **Temperature Source Dropdown** (optional): a Dropdown helper with the exact options `Primary`, `Backup`, `Unavailable`.
+### Primary recovery validation
 
-A valid numeric reading does not necessarily guarantee freshness. The blueprint does not impose a universal staleness threshold, because weather integrations and physical sensors publish timestamps differently.
+**Validate primary temperature on recovery (optional)** is disabled by default. To enable it, configure both a backup temperature source and the **Temperature Source Dropdown**.
 
-## 2. Timed overrides
+| Setting | Default |
+|---|---:|
+| Validate primary temperature on recovery | Off |
+| Maximum recovery difference (Celsius) | **5°C** |
+| Recovery settling period (minutes) | **10** |
 
-Expand **4. Timed Overrides (Optional)**. Create **all three** helpers only if you want timed overrides:
+When the primary sensor returns:
 
-| Helper | Type | Configuration |
-| --- | --- | --- |
-| Override Mode | Dropdown | Exact options: `Automatic`, `Force Off`, `Force On` |
-| Override Duration | Number | Hours; for example 0.5 to 336 in 0.5-hour steps |
-| Override Expiration | Date and Time | Enable both date **and** time |
+1. Compare its valid reading with the **offset-adjusted backup** reading.
+2. If the absolute difference is **5°C or less**, return to primary immediately without an alert.
+3. If the difference exceeds **5°C**, keep using the backup while the primary settles for **10 minutes**.
+4. At the end of settling, compare the latest readings again. If they are now within tolerance, switch to primary silently. If they still differ by more than the threshold, switch to primary and issue a discrepancy notification through the configured mobile notification action.
+5. If the backup becomes unavailable during settling, use the valid primary rather than waiting for an impossible comparison.
 
-Select these helpers in the blueprint inputs. Set the duration first, then select `Force Off` or `Force On`. The automation stores an **absolute expiration timestamp**, cancels the normal heating timer, and enforces the selected outlet state. `Automatic` cancels the override and resumes temperature control. Changing duration alone does not restart an existing override; return to `Automatic` and select the override again.
+The settling countdown may restart if Home Assistant restarts during this interval. No additional Date/Time helper is required. A Force On or Force Off override continues to take precedence over temperature control.
 
-The blueprint checks expiration every minute, so expiration may be enforced up to approximately one minute after the exact timestamp. Restart recovery preserves the original expiration rather than restarting the full duration. An override can still be interrupted by a Home Assistant outage, so verify the actual outlet state when service returns.
+This feature is especially useful when a battery-powered outdoor sensor reports a temporarily inaccurate reading after batteries are replaced. The backup weather source may legitimately differ from the local sensor, so set the threshold for your installation.
 
-## 3. Outlet verification and retry
+## Timed Overrides (Optional)
 
-Expand **5. Outlet Verification & Notifications (Optional)** to configure outlet verification. It requires **no additional helpers**. **Verification is enabled by default**, despite being located in an optional section; disable the toggle if you do not want this behavior.
+Expand **Timed Overrides (Optional)** to enable temporary manual control. Create and select all three helpers:
 
-| Blueprint input | Default |
-| --- | --- |
-| Verify outlet state | Enabled |
-| Verification timeout | 5 seconds |
-| Additional retry attempts | 2 |
-| Delay before retry | 2 seconds |
-| Persistent notification on verification failure | Disabled |
+| Blueprint field | Helper type | Example entity ID |
+|---|---|---|
+| Override Mode Dropdown (optional) | Dropdown (`input_select`) | `input_select.block_heater_override` |
+| Override Duration Number (optional) | Number (`input_number`) | `input_number.block_heater_override_hours` |
+| Override Expiration Date/Time (optional) | Date and Time (`input_datetime`) | `input_datetime.block_heater_override_until` |
 
-The automation sends the requested ON/OFF command, checks the reported state of each configured outlet independently, and retries outlets that do not confirm the state. With two additional retries there are up to **three commands per outlet**. An unresponsive outlet should not block verification of other outlets indefinitely.
+The mode dropdown must contain exactly `Automatic`, `Force On`, and `Force Off`. The Date and Time helper must have **both date and time enabled**. Configure the Number helper for the duration in hours (for example, `0.5` for 30 minutes).
 
-Verification checks **Home Assistant's reported switch state**, not actual current draw. If an outlet reports ON but a heater is unplugged, this verification will not detect it. A failed OFF command is particularly important to investigate promptly.
+- **Force On:** Requests ON until expiration.
+- **Force Off:** Requests OFF until expiration.
+- **Automatic:** Cancels the override and resumes temperature-based control.
+- **Expiration:** Returns to Automatic after the deadline; the periodic check can make expiration appear up to about a minute later than the displayed minute.
+- **Restart:** The absolute expiration timestamp is preserved across Home Assistant restarts, rather than restarting the full override duration.
 
-## 4. Mobile failure notifications
+The dashboard may show an old expiration timestamp while the mode is Automatic; that timestamp is inactive in Automatic mode.
 
-In **5. Outlet Verification & Notifications (Optional)**, the **Mobile notification action (optional)** input accepts an action name such as:
+## Outlet Verification & Notifications (Optional)
+
+Expand **Outlet Verification & Notifications (Optional)** to configure confirmation and alerts for outlet commands.
+
+| Setting | Default | Meaning |
+|---|---:|---|
+| Verify outlet state | **On** | Check reported state after a command |
+| Verification timeout (seconds) | **5** | Time to wait for state confirmation |
+| Additional retry attempts | **2** | Up to three commands total, including initial attempt |
+| Delay before retry (seconds) | **2** | Pause before another command |
+| Persistent notification on verification failure | Off | Show an alert in Home Assistant notifications |
+| Mobile notification action (optional) | Empty | Send push alerts via a `notify.*` action |
+
+Each outlet is checked independently. A successful outlet does not need further retry commands. A failure means Home Assistant did not observe the requested reported switch state within the configured attempts; it does **not** prove that electrical power was absent or present.
+
+### Mobile notifications
+
+For a phone with the Home Assistant Companion App, enter its notification action in **Mobile notification action (optional)**, such as:
 
 ```text
-notify.mobile_app_my_phone
+notify.mobile_app_pauls_phone
 ```
 
-Find the real action name in **Tools → Actions**, searching for `notify.mobile_app_`. Leave the input empty to disable mobile alerts. The Home Assistant Companion App must be configured on the target device with notification permission enabled.
+Find the available action under **Tools → Actions**. Leave the field empty to disable mobile alerts. Persistent notifications are available in the normal Home Assistant notification interface, but kiosk-mode wall panels may hide that interface.
 
-### Notify multiple phones
-
-Home Assistant supports a manually maintained notification group. Add an example like this to `configuration.yaml`, replacing the phone names with your actual notification actions:
+To notify multiple phones, configure a Home Assistant notification group in `configuration.yaml` using the actual registered mobile notification services:
 
 ```yaml
 notify:
   - platform: group
     name: All Mobile Devices
     services:
-      - action: mobile_app_phone_one
-      - action: mobile_app_phone_two
+      - action: mobile_app_pauls_phone
+      - action: mobile_app_second_phone
 ```
 
-Restart Home Assistant after updating the configuration. In the blueprint's mobile notification input, use `notify.all_mobile_devices`. New phones are **not** automatically added to this group.
+After reloading the relevant configuration or restarting Home Assistant, set the blueprint's mobile notification action to:
 
-### Safe notification delivery test
+```text
+notify.all_mobile_devices
+```
 
-In **Tools → Actions**, use YAML mode:
+Group membership is maintained manually. Replace the example service names with the ones registered on your system.
+
+### Test delivery without disconnecting an outlet
+
+In **Tools → Actions**, use YAML mode to perform:
 
 ```yaml
 action: notify.all_mobile_devices
 data:
   title: "Block Heater - Test Notification"
-  message: "This is a test of the Block Heater outlet verification notification system."
+  message: "This is a test of Block Heater notifications."
 ```
 
-Replace the action with an individual `notify.mobile_app_*` action if you are not using a group. This tests notification delivery **without changing the outlet or simulating a failure**. It does not prove the blueprint's failure-detection branch runs correctly.
+Replace `notify.all_mobile_devices` with an individual `notify.mobile_app_*` action if you have not created a group. This verifies notification delivery only; it does not exercise outlet failure detection or retry handling.
 
-**Note:** Repeated verification failures may generate repeated push or persistent notifications. The current blueprint does not deduplicate them. Persistent notifications appear in Home Assistant's notification panel, which may be hidden on kiosk dashboards.
+**Repeated verification failures may produce repeated notifications.** This version does not promise alert deduplication or recovery notifications.
 
-## 5. Compact dashboard card
+## Dashboard display (optional)
 
-The optional dashboard card can display temperature, outlet state, active Primary/Backup source, heating mode, timer, and override status. Outlet, timer, Override, and Hours controls can use native Home Assistant tiles with more-info popups.
+A dashboard card is not required for the automation to operate. If you use the compact Block Heater Markdown card, preserve its single HTML `<div>` structure with `<strong>` and explicit `<br>` line breaks; this avoids unwanted blank lines in light and dark themes. The source dropdown can show `Primary`, `Backup`, or `Unavailable`, and the override helpers can show the selected mode and expiration.
 
-**Preserve the compact formatting:** use a single HTML `<div style="line-height:1.35">` containing `<strong>` and explicit `<br>` tags. Avoid Markdown paragraphs between lines, which reintroduce unwanted spacing in light and dark themes. Set entity IDs to match the installation. No Decluttering Card or HACS dependency is required.
+Room-specific kiosk dashboards can use their own cards without changing the blueprint. Mobile alerts are preferable to relying exclusively on the hidden sidebar notification bell.
 
-## 6. Troubleshooting
+## Troubleshooting
 
-| Symptom | Check |
-| --- | --- |
-| Backup temperature shows unavailable | Sensor state or weather attributes, unit, and configured backup delay |
-| Card does not show Primary/Backup | Temperature Source Dropdown exists and has exact options; card references its entity ID |
-| Override shows expired immediately | Date-and-Time helper contains a future timestamp and all three override helpers are selected |
-| Override doesn't switch outlet | Automation traces and **Settings → System → Logs** for variable-rendering errors |
-| `Invalid entity ID 'get.__call__'` | Use a corrected blueprint; `states.get()` is not supported in Home Assistant templates |
-| `two or more values in the same group of exclusion 'repeat'` | Install the corrected verification blueprint; each `repeat` block must use only one repetition method |
-| No mobile notification | Verify the `notify.mobile_app_*` action or notification group with a manual test; check Companion App permissions |
-| Repeated alerts | Current implementation has no failure deduplication; disable notifications while troubleshooting |
+- **No override response:** Confirm all three override helpers are selected in the blueprint and the mode dropdown has the exact options above. Change `Automatic` to `Force On` and inspect the automation trace.
+- **Expiration stays unchanged:** In **Tools → Actions**, test `input_datetime.set_datetime` on the configured expiration helper. If manual updates work, inspect the automation trace and **Settings → System → Logs**.
+- **Blank or immediately stopped traces:** Look for template rendering errors in **Settings → System → Logs**. Earlier versions encountered an `Invalid entity ID 'get.__call__'` error; use the corrected blueprint rather than the older version.
+- **Backup not selected:** Verify the primary is genuinely unavailable, the activation delay has elapsed, and the backup has a valid temperature reading.
+- **Recovery validation does not engage:** Verify both backup source and Temperature Source Dropdown are configured and validation is enabled.
+- **Mobile alerts do not arrive:** First test the `notify.*` action directly under **Tools → Actions**; then verify the blueprint action name and phone notification permissions.
+- **Outlet retries fail:** Check the switch entity state, device availability, network connectivity, and verification timeout. Reported switch state is not a power meter.
 
-## 7. Recommended testing sequence
+## Safety and updates
 
-1. Confirm normal automatic heating and timer completion with a supervised outlet.
-2. Test Force On, Force Off, manual return to Automatic, expiration, and Home Assistant restart recovery if overrides are configured.
-3. Confirm outlet verification with the default 5-second timeout and two retries. Do not intentionally interrupt a heater's power during an unsupervised test.
-4. Test notification delivery independently through Tools before enabling failure alerts.
-5. Review logs and traces after upgrades.
+Test Force On, Force Off, return to Automatic, expiration, and outlet verification while supervising the connected equipment. Do not rely on an untested automation as a safety interlock. Keep a backup of the last known working blueprint before replacing it, then reload automations and review the saved configuration.
 
-[← Back to the main README](README.md)
+[← Return to README](README.md)

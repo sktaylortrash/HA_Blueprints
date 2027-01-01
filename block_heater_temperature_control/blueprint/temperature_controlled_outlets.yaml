@@ -7,265 +7,315 @@ blueprint:
   domain: automation
   source_url: https://github.com/sktaylortrash/HA_Blueprints/blob/main/block_heater_temperature_control/blueprint/temperature_controlled_outlets.yaml
   input:
-    temperature_sensor:
-      name: Outdoor temperature sensor
-      selector:
-        entity:
-          domain: sensor
-          device_class: temperature
-    outlets:
-      name: Outlets
-      selector:
-        entity:
-          domain: switch
-          multiple: true
-    outlet_timer:
-      name: Timer helper
-      selector:
-        entity:
-          domain: timer
-    heating_mode:
-      name: Heating mode dropdown helper
-      description: 'Options: Off, Short Heating, Medium Heating, Extended Heating, Continuous Heating'
-      selector:
-        entity:
-          domain: input_select
-    verify_outlets:
-      name: Verify outlet state
-      default: true
-      selector:
-        boolean: {}
-    verification_timeout:
-      name: Verification timeout (seconds)
-      default: 5
-      selector:
-        number:
-          min: 1
-          max: 30
-          step: 1
-          mode: box
-    verification_retries:
-      name: Additional retry attempts
-      default: 2
-      selector:
-        number:
-          min: 0
-          max: 5
-          step: 1
-          mode: box
-    verification_retry_delay:
-      name: Delay before retry (seconds)
-      default: 2
-      selector:
-        number:
-          min: 0
-          max: 30
-          step: 1
-          mode: box
-    verification_notify:
-      name: Persistent notification on verification failure
-      default: false
-      selector:
-        boolean: {}
-    verification_mobile_service:
-      name: Mobile notification action (optional)
-      description: 'Enter a notify action, for example notify.mobile_app_my_phone. Leave blank to disable mobile alerts. Repeated failures may generate repeated alerts.'
-      default: ''
-      selector:
-        text: {}
-    override_mode:
-      name: Override Mode Dropdown (optional)
-      description: Optional input_select with Automatic, Force Off, Force On. Configure all three override helpers to enable.
-      # Placeholder is intentionally nonexistent; permits an optional state trigger.
-      default: input_select.block_heater_override_not_configured
-      selector:
-        entity:
-          domain: input_select
-    override_hours:
-      name: Override Duration Number (optional)
-      description: Optional input_number containing duration in hours (e.g. 1 to 336).
-      default: ''
-      selector:
-        entity:
-          domain: input_number
-    override_until:
-      name: Override Expiration Date/Time (optional)
-      description: Optional input_datetime helper with BOTH date and time enabled.
-      default: ''
-      selector:
-        entity:
-          domain: input_datetime
-    backup_entity:
-      name: Backup temperature source (optional)
-      description: Temperature sensor or weather entity (current temperature attribute).
-      default: ''
-      selector:
-        entity:
-          filter:
-            - domain: sensor
+    required_setup:
+      name: Required Setup
+      icon: mdi:check-circle-outline
+      collapsed: false
+      input:
+        temperature_sensor:
+          name: Outdoor temperature sensor
+          selector:
+            entity:
+              domain: sensor
               device_class: temperature
-            - domain: weather
-    temperature_source_helper:
-      name: Temperature Source Dropdown (optional)
-      description: >
-        Optional input_select with exactly Primary, Backup, Unavailable.
-        Leave blank when no backup source or source monitoring is needed.
-      default: ''
-      selector:
-        entity:
-          domain: input_select
-    backup_delay:
-      name: Backup activation delay (minutes)
-      description: Wait after primary sensor becomes unavailable before using backup.
-      default: 5
-      selector:
-        number:
-          min: 0
-          max: 180
-          step: 1
-          mode: box
-    backup_offset_c:
-      name: Backup temperature adjustment (Celsius)
-      description: Added to backup reading after conversion to Celsius; negative is colder.
-      default: 0
-      selector:
-        number:
-          min: -15
-          max: 15
-          step: 0.5
-          unit_of_measurement: '°C'
-          mode: box
-    both_unavailable:
-      name: Both sources unavailable
-      description: Fallback action when no valid temperature source is available after delay.
-      default: keep
-      selector:
-        select:
-          options:
-            - label: Keep current state and timer
-              value: keep
-            - label: Turn outlets off and cancel timer
-              value: 'off'
-            - label: Turn outlets on continuously and cancel timer
-              value: 'on'
-    threshold_unit:
-      name: Threshold unit
-      description: Choose which threshold inputs are used. Celsius is the default.
-      default: C
-      selector:
-        select:
-          options:
-            - label: Celsius (°C)
-              value: C
-            - label: Fahrenheit (°F)
-              value: F
-    threshold_1:
-      name: Heating threshold (Celsius)
-      default: -10
-      selector:
-        number:
-          min: -60
-          max: 20
-          step: 1
-          unit_of_measurement: '°C'
-          mode: box
-    threshold_2:
-      name: Medium threshold (Celsius)
-      default: -20
-      selector:
-        number:
-          min: -60
-          max: 20
-          step: 1
-          unit_of_measurement: '°C'
-          mode: box
-    threshold_3:
-      name: Extended threshold (Celsius)
-      default: -30
-      selector:
-        number:
-          min: -60
-          max: 20
-          step: 1
-          unit_of_measurement: '°C'
-          mode: box
-    threshold_4:
-      name: Continuous threshold (Celsius)
-      default: -40
-      selector:
-        number:
-          min: -60
-          max: 20
-          step: 1
-          unit_of_measurement: '°C'
-          mode: box
-    threshold_f_1:
-      name: Heating threshold (Fahrenheit)
-      default: 14
-      selector:
-        number:
-          min: -76
-          max: 68
-          step: 1
-          unit_of_measurement: '°F'
-          mode: box
-    threshold_f_2:
-      name: Medium threshold (Fahrenheit)
-      default: -4
-      selector:
-        number:
-          min: -76
-          max: 68
-          step: 1
-          unit_of_measurement: '°F'
-          mode: box
-    threshold_f_3:
-      name: Extended threshold (Fahrenheit)
-      default: -22
-      selector:
-        number:
-          min: -76
-          max: 68
-          step: 1
-          unit_of_measurement: '°F'
-          mode: box
-    threshold_f_4:
-      name: Continuous threshold (Fahrenheit)
-      default: -40
-      selector:
-        number:
-          min: -76
-          max: 68
-          step: 1
-          unit_of_measurement: '°F'
-          mode: box
-    duration_1:
-      name: Short heating (minutes)
-      default: 10
-      selector:
-        number:
-          min: 1
-          max: 60
-          step: 1
-          mode: box
-    duration_2:
-      name: Medium heating (minutes)
-      default: 25
-      selector:
-        number:
-          min: 1
-          max: 60
-          step: 1
-          mode: box
-    duration_3:
-      name: Extended heating (minutes)
-      default: 40
-      selector:
-        number:
-          min: 1
-          max: 60
-          step: 1
-          mode: box
+        outlets:
+          name: Outlets
+          selector:
+            entity:
+              domain: switch
+              multiple: true
+        outlet_timer:
+          name: Timer helper
+          selector:
+            entity:
+              domain: timer
+        heating_mode:
+          name: Heating mode dropdown helper
+          description: 'Options: Off, Short Heating, Medium Heating, Extended Heating, Continuous Heating'
+          selector:
+            entity:
+              domain: input_select
+    heating_configuration:
+      name: Heating Configuration
+      icon: mdi:thermometer
+      collapsed: false
+      input:
+        threshold_unit:
+          name: Threshold unit
+          description: Choose which threshold inputs are used. Celsius is the default.
+          default: C
+          selector:
+            select:
+              options:
+                - label: Celsius (°C)
+                  value: C
+                - label: Fahrenheit (°F)
+                  value: F
+        threshold_1:
+          name: Heating threshold (Celsius)
+          default: -10
+          selector:
+            number:
+              min: -60
+              max: 20
+              step: 1
+              unit_of_measurement: '°C'
+              mode: box
+        threshold_2:
+          name: Medium threshold (Celsius)
+          default: -20
+          selector:
+            number:
+              min: -60
+              max: 20
+              step: 1
+              unit_of_measurement: '°C'
+              mode: box
+        threshold_3:
+          name: Extended threshold (Celsius)
+          default: -30
+          selector:
+            number:
+              min: -60
+              max: 20
+              step: 1
+              unit_of_measurement: '°C'
+              mode: box
+        threshold_4:
+          name: Continuous threshold (Celsius)
+          default: -40
+          selector:
+            number:
+              min: -60
+              max: 20
+              step: 1
+              unit_of_measurement: '°C'
+              mode: box
+        threshold_f_1:
+          name: Heating threshold (Fahrenheit)
+          default: 14
+          selector:
+            number:
+              min: -76
+              max: 68
+              step: 1
+              unit_of_measurement: '°F'
+              mode: box
+        threshold_f_2:
+          name: Medium threshold (Fahrenheit)
+          default: -4
+          selector:
+            number:
+              min: -76
+              max: 68
+              step: 1
+              unit_of_measurement: '°F'
+              mode: box
+        threshold_f_3:
+          name: Extended threshold (Fahrenheit)
+          default: -22
+          selector:
+            number:
+              min: -76
+              max: 68
+              step: 1
+              unit_of_measurement: '°F'
+              mode: box
+        threshold_f_4:
+          name: Continuous threshold (Fahrenheit)
+          default: -40
+          selector:
+            number:
+              min: -76
+              max: 68
+              step: 1
+              unit_of_measurement: '°F'
+              mode: box
+        duration_1:
+          name: Short heating (minutes)
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              mode: box
+        duration_2:
+          name: Medium heating (minutes)
+          default: 25
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              mode: box
+        duration_3:
+          name: Extended heating (minutes)
+          default: 40
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              mode: box
+    backup_temperature:
+      name: Backup Temperature (Optional)
+      icon: mdi:weather-cloudy
+      collapsed: true
+      input:
+        backup_entity:
+          name: Backup temperature source (optional)
+          description: Temperature sensor or weather entity (current temperature attribute).
+          default: ''
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+                - domain: weather
+        temperature_source_helper:
+          name: Temperature Source Dropdown (optional)
+          description: >
+            Optional input_select with exactly Primary, Backup, Unavailable.
+            Leave blank when no backup source or source monitoring is needed.
+          default: ''
+          selector:
+            entity:
+              domain: input_select
+        backup_delay:
+          name: Backup activation delay (minutes)
+          description: Wait after primary sensor becomes unavailable before using backup.
+          default: 5
+          selector:
+            number:
+              min: 0
+              max: 180
+              step: 1
+              mode: box
+        backup_offset_c:
+          name: Backup temperature adjustment (Celsius)
+          description: Added to backup reading after conversion to Celsius; negative is colder.
+          default: 0
+          selector:
+            number:
+              min: -15
+              max: 15
+              step: 0.5
+              unit_of_measurement: '°C'
+              mode: box
+        both_unavailable:
+          name: Both sources unavailable
+          description: Fallback action when no valid temperature source is available after delay.
+          default: keep
+          selector:
+            select:
+              options:
+                - label: Keep current state and timer
+                  value: keep
+                - label: Turn outlets off and cancel timer
+                  value: 'off'
+                - label: Turn outlets on continuously and cancel timer
+                  value: 'on'
+        recovery_validation:
+          name: Validate primary temperature on recovery (optional)
+          description: Requires a configured Temperature Source Dropdown and backup source. When readings disagree, retain backup during settling.
+          default: false
+          selector:
+            boolean: {}
+        recovery_max_difference:
+          name: Maximum recovery difference (Celsius)
+          default: 5
+          selector:
+            number:
+              min: 0.5
+              max: 20
+              step: 0.5
+              mode: box
+              unit_of_measurement: '°C'
+        recovery_settle_minutes:
+          name: Recovery settling period (minutes)
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              mode: box
+    timed_overrides:
+      name: Timed Overrides (Optional)
+      icon: mdi:timer-cog-outline
+      collapsed: true
+      input:
+        override_mode:
+          name: Override Mode Dropdown (optional)
+          description: Optional input_select with Automatic, Force Off, Force On. Configure all three override helpers to enable.
+          # Placeholder is intentionally nonexistent; permits an optional state trigger.
+          default: input_select.block_heater_override_not_configured
+          selector:
+            entity:
+              domain: input_select
+        override_hours:
+          name: Override Duration Number (optional)
+          description: Optional input_number containing duration in hours (e.g. 1 to 336).
+          default: ''
+          selector:
+            entity:
+              domain: input_number
+        override_until:
+          name: Override Expiration Date/Time (optional)
+          description: Optional input_datetime helper with BOTH date and time enabled.
+          default: ''
+          selector:
+            entity:
+              domain: input_datetime
+    outlet_verification:
+      name: Outlet Verification & Notifications (Optional)
+      icon: mdi:shield-check-outline
+      collapsed: true
+      input:
+        verify_outlets:
+          name: Verify outlet state
+          default: true
+          selector:
+            boolean: {}
+        verification_timeout:
+          name: Verification timeout (seconds)
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 30
+              step: 1
+              mode: box
+        verification_retries:
+          name: Additional retry attempts
+          default: 2
+          selector:
+            number:
+              min: 0
+              max: 5
+              step: 1
+              mode: box
+        verification_retry_delay:
+          name: Delay before retry (seconds)
+          default: 2
+          selector:
+            number:
+              min: 0
+              max: 30
+              step: 1
+              mode: box
+        verification_notify:
+          name: Persistent notification on verification failure
+          default: false
+          selector:
+            boolean: {}
+        verification_mobile_service:
+          name: Mobile notification action (optional)
+          description: 'Enter a notify action, for example notify.mobile_app_my_phone. Leave blank to disable mobile alerts. Repeated failures may generate repeated alerts.'
+          default: ''
+          selector:
+            text: {}
 triggers:
   - trigger: time_pattern
     minutes: '0'
@@ -320,6 +370,9 @@ variables:
   override_until: !input override_until
   backup_entity: !input backup_entity
   temperature_source_helper: !input temperature_source_helper
+  recovery_validation: !input recovery_validation
+  recovery_max_difference: !input recovery_max_difference
+  recovery_settle_minutes: !input recovery_settle_minutes
   backup_delay: !input backup_delay
   backup_offset_c: !input backup_offset_c
   both_unavailable: !input both_unavailable
@@ -372,12 +425,28 @@ variables:
           and is_number(backup_value) and backup_unit in ['°C', '°F'] %}
       {{ (((backup_value | float) - 32) * 5 / 9 if backup_unit == '°F' else (backup_value | float)) + (backup_offset_c | float) }}
     {% else %}{{ none }}{% endif %}
+  recovery_configured: >-
+    {{ (recovery_validation | bool) and backup_entity != '' and temperature_source_helper != '' }}
+  recovery_difference: >-
+    {{ ((primary_c | float) - (backup_c | float)) | abs if is_number(primary_c) and is_number(backup_c) else 0 }}
+  recovery_pending: >-
+    {{ (recovery_configured | bool) and is_number(primary_c) and is_number(backup_c)
+       and (recovery_difference | float) > (recovery_max_difference | float)
+       and is_state(temperature_source_helper, 'Backup')
+       and (as_timestamp(now()) - as_timestamp(states[temperature_source_helper].last_changed, 0)) < (recovery_settle_minutes | int) * 60 }}
+  recovery_elapsed: >-
+    {{ (recovery_configured | bool) and is_number(primary_c) and is_number(backup_c)
+       and (recovery_difference | float) > (recovery_max_difference | float)
+       and is_state(temperature_source_helper, 'Backup')
+       and (as_timestamp(now()) - as_timestamp(states[temperature_source_helper].last_changed, 0)) >= (recovery_settle_minutes | int) * 60 }}
   temperature_c: >-
-    {% if is_number(primary_c) %}{{ primary_c | float }}
+    {% if recovery_pending | bool %}{{ backup_c | float }}
+    {% elif is_number(primary_c) %}{{ primary_c | float }}
     {% elif primary_offline_long_enough | bool and is_number(backup_c) %}{{ backup_c | float }}
     {% else %}{{ none }}{% endif %}
   selected_source: >-
-    {% if is_number(primary_c) %}Primary
+    {% if recovery_pending | bool %}Backup
+    {% elif is_number(primary_c) %}Primary
     {% elif (primary_offline_long_enough | bool) and is_number(backup_c) %}Backup
     {% elif primary_offline_long_enough | bool %}Unavailable
     {% else %}{{ none }}{% endif %}
@@ -391,6 +460,29 @@ variables:
        and (effective_threshold_3 | float) > (effective_threshold_4 | float) }}
 actions:
   - choose:
+      # Primary recovered with a large discrepancy: start settling without a new helper.
+      # Briefly toggle the existing source helper to reset its last_changed clock.
+      - conditions:
+          - condition: trigger
+            id: sensor_state_change
+          - condition: template
+            value_template: >-
+              {{ not (override_active | bool) and (recovery_configured | bool)
+                 and trigger.from_state is not none and trigger.to_state is not none
+                 and trigger.from_state.state in ['unknown', 'unavailable']
+                 and is_number(trigger.to_state.state) and is_number(backup_c)
+                 and (recovery_difference | float) > (recovery_max_difference | float) }}
+        sequence:
+          - action: input_select.select_option
+            target:
+              entity_id: "{{ temperature_source_helper }}"
+            data:
+              option: Primary
+          - action: input_select.select_option
+            target:
+              entity_id: "{{ temperature_source_helper }}"
+            data:
+              option: Backup
       # New override selection: save a persistent absolute expiry, or resume automatic.
       - conditions:
           - condition: trigger
@@ -709,6 +801,15 @@ actions:
                 id: [temperature_check, startup, primary_offline, sensor_state_change, timer_finished]
               - condition: trigger
                 id: override_resumed
+              - condition: and
+                conditions:
+                  - condition: trigger
+                    id: override_expiry_check
+                  - condition: template
+                    value_template: >-
+                      {{ (recovery_configured | bool) and is_number(primary_c)
+                         and is_state(temperature_source_helper, 'Backup')
+                         and not (recovery_pending | bool) }}
         sequence:
           - choose:
               - conditions:
@@ -786,6 +887,15 @@ actions:
                       - condition: and
                         conditions:
                           - condition: trigger
+                            id: override_expiry_check
+                          - condition: template
+                            value_template: >-
+                              {{ (recovery_configured | bool) and is_number(primary_c)
+                                 and is_state(temperature_source_helper, 'Backup')
+                                 and not (recovery_pending | bool) }}
+                      - condition: and
+                        conditions:
+                          - condition: trigger
                             id: override_resumed
                           - condition: template
                             value_template: "{{ override_enabled | bool and trigger.event.data.get('override_entity') == override_mode }}"
@@ -802,6 +912,24 @@ actions:
                 sequence:
                   - condition: template
                     value_template: "{{ thresholds_valid | bool }}"
+                  # After settling, accept primary even if discrepancy persists; notify once.
+                  - if:
+                      - condition: template
+                        value_template: "{{ recovery_elapsed | bool }}"
+                    then:
+                      - if:
+                          - condition: template
+                            value_template: "{{ verification_mobile_service | trim != '' }}"
+                        then:
+                          - action: "{{ verification_mobile_service }}"
+                            data:
+                              title: Block Heater primary temperature discrepancy
+                              message: >-
+                                Primary {{ primary_c | float | round(1) }}°C and adjusted backup
+                                {{ backup_c | float | round(1) }}°C still differ by
+                                {{ recovery_difference | float | round(1) }}°C after
+                                {{ recovery_settle_minutes | int }} minutes. Primary control resumed.
+                            continue_on_error: true
                   # The source helper is optional and only used when a backup is configured.
                   - if:
                       - condition: template
